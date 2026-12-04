@@ -22,10 +22,10 @@ function escapeSvgText(value) {
 function buildCoverArt(track) {
   const seed = hashString(`${track.title}:${track.artist}`);
   const colors = [
-    ['#74654f', '#3d4439'],
-    ['#6b5948', '#42463b'],
-    ['#65634e', '#393e3b'],
-    ['#795f49', '#47483d'],
+    ['#9f4935', '#263e45'],
+    ['#733d38', '#304d50'],
+    ['#b65c3f', '#3b3546'],
+    ['#77483d', '#2c5360'],
   ];
   const [start, end] = colors[seed % colors.length];
   const title = track.title || 'Track';
@@ -70,16 +70,16 @@ const TrackCard = ({
   };
 
   return (
-    <div className="group cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#2b2c29] via-[#242522] to-[#1d1f1d] shadow-[0_10px_24px_rgba(5,6,5,0.2),inset_0_1px_rgba(255,255,255,0.025)] transition-all duration-300 hover:border-violet-400/40">
+    <div className="group cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#252a2d] via-[#202427] to-[#191d20] shadow-[0_10px_24px_rgba(3,5,7,0.24),inset_0_1px_rgba(255,255,255,0.03)] transition-colors duration-200 hover:border-violet-400/40">
       {/* Track Cover / Placeholder */}
-      <div className="relative aspect-square overflow-hidden bg-[#252622]">
+      <div className="relative aspect-square overflow-hidden bg-[#202427]">
         <img
           src={resolveAssetUrl(track.cover_image_url) || buildCoverArt(track)}
           alt={`${track.title} cover`}
           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
           loading="lazy"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#171815]/75 via-transparent to-white/[0.04]" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101416]/75 via-transparent to-white/[0.04]" />
 
         {/* Overlay on hover */}
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-4">

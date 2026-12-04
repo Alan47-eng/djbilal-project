@@ -96,7 +96,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
         onClick={handleProgressClick}
         className="h-1 cursor-pointer bg-slate-700 transition-all duration-200 hover:h-1.5"
         style={{
-          background: `linear-gradient(to right, #9a7c53 0%, #9a7c53 ${
+          background: `linear-gradient(to right, #ed5b38 0%, #ed5b38 ${
             duration ? (currentTime / duration) * 100 : 0
           }%, #475569 ${duration ? (currentTime / duration) * 100 : 0}%, #475569 100%)`,
         }}

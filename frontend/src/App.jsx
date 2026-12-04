@@ -405,7 +405,7 @@ function AppContent() {
             >
               <Menu size={20} />
             </button>
-            <div className="rounded-xl bg-[#806441] p-2 ring-1 ring-white/10">
+            <div className="rounded-xl bg-violet-600 p-2 ring-1 ring-white/10">
               <Music size={28} className="text-white" />
             </div>
             <button
@@ -689,7 +689,7 @@ function AppContent() {
                         {albumsError}
                       </div>
                     ) : albums.length ? (
-                      <div className="grid grid-cols-1 gap-5 pb-32 sm:grid-cols-2 lg:grid-cols-3 xl:gap-6">
+                      <div className={`grid justify-items-center gap-5 pb-32 xl:gap-6 ${albums.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
                         {albums.map((album) => {
                           const albumTrackCount = tracks.filter((track) => track.album_id === album.id).length;
                           return (
@@ -697,7 +697,7 @@ function AppContent() {
                               key={album.id}
                               type="button"
                               onClick={() => setSelectedAlbumId(album.id)}
-                              className="album-card group overflow-hidden rounded-2xl border border-white/[0.08] text-left transition-all duration-300 hover:-translate-y-1 hover:border-violet-400/40 hover:shadow-2xl hover:shadow-violet-950/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                              className={`album-card group w-full overflow-hidden rounded-2xl border border-white/[0.08] text-left transition-colors duration-200 hover:border-violet-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${albums.length === 1 ? 'max-w-[390px]' : ''}`}
                             >
                               <div className="relative aspect-square overflow-hidden">
                                 {album.cover_image_url ? (
