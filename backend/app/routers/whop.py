@@ -460,13 +460,24 @@ async def receive_whop_webhook(
         or (payment_amount_minor == 0 and not zero_amount_test)
     ):
         logger.warning(
-            "Rejecting Whop payment %s for order %s due to amount/currency mismatch",
+            "Rejecting Whop payment %s for order %s: charged=%s %s, expected order total=%s USD",
             payment_id,
             order_id,
+            payment_amount_minor,
+            payment_currency,
+            order.total_amount_minor,
         )
         order.status = "failed"
         await session.commit()
         return {"status": "rejected"}
+    logger.info(
+        "Accepted Whop payment %s for order %s: charged=%s %s, original order total=%s USD",
+        payment_id,
+        order_id,
+        payment_amount_minor,
+        payment_currency,
+        order.total_amount_minor,
+    )
     if zero_amount_test:
         logger.info(
             "Accepting zero-amount Whop test payment %s for order %s",
@@ -500,6 +511,7 @@ async def receive_whop_webhook(
         logger.exception("Whop payment delivery failed for order %s", order_id)
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         return {"status": "delivery_pending"}
+    logger.info("Delivered Whop order %s from payment %s", order_id, payment_id)
     return {"status": "success"}
 
 
