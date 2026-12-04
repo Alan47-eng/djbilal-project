@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import auth, schemas
 from ..database import get_session
 from ..dependencies import get_storage_service, get_track_service
 from ..interfaces import BaseStorageService
-from ..models import Track, User
+from ..models import Purchase, Track, User
 from ..services import TrackService
 from ..utils import (
     AUDIO_EXTENSIONS,
@@ -26,6 +27,18 @@ router = APIRouter(prefix="/tracks", tags=["tracks"])
 
 
 def _track_response(track: Track) -> schemas.TrackResponse:
+    free_download_url = normalize_media_url(track.free_download_url)
+    full_file_path = normalize_media_url(track.full_file_path)
+    if track.is_free and (
+        (free_download_url and free_download_url.startswith("/media/tracks/"))
+        or (
+            not free_download_url
+            and full_file_path
+            and full_file_path.startswith("/media/tracks/")
+        )
+    ):
+        free_download_url = f"/tracks/{track.id}/free-download-file"
+
     return schemas.TrackResponse.model_validate(
         {
             "id": track.id,
@@ -36,7 +49,7 @@ def _track_response(track: Track) -> schemas.TrackResponse:
             "album_id": track.album_id,
             "preview_url": normalize_media_url(track.preview_url),
             "is_free": track.is_free,
-            "free_download_url": normalize_media_url(track.free_download_url),
+            "free_download_url": free_download_url,
             "category": track.category,
             "whop_plan_id": track.whop_plan_id,
             "created_at": track.created_at,
@@ -205,15 +218,24 @@ async def free_download_track(
             detail="This track is not available for free download",
         )
     download_target = track.free_download_url or track.full_file_path
-    download_url = (
-        storage_service.generate_signed_url(download_target)
-        if is_r2_object_key(download_target)
-        else normalize_media_url(download_target)
-    )
+    normalized_download_target = normalize_media_url(download_target)
+    if is_r2_object_key(download_target):
+        download_url = storage_service.generate_signed_url(download_target)
+    elif normalized_download_target and normalized_download_target.startswith(
+        "/media/tracks/"
+    ):
+        download_url = f"/tracks/{track.id}/free-download-file"
+    else:
+        download_url = normalized_download_target or download_target
+    normalized_full_file_path = normalize_media_url(track.full_file_path)
+    if normalized_full_file_path and normalized_full_file_path.startswith(
+        "/media/tracks/"
+    ):
+        normalized_full_file_path = f"/tracks/{track.id}/free-download-file"
     return schemas.DownloadResponse.model_validate(
         {
             "track_id": track.id,
-            "full_file_path": normalize_media_url(track.full_file_path) or track.full_file_path,
+            "full_file_path": normalized_full_file_path or track.full_file_path,
             "download_url": download_url,
         }
     )
@@ -238,6 +260,78 @@ async def free_download_track_file(
             status_code=302,
         )
 
+    file_path = resolve_uploaded_file_path(track.full_file_path, "tracks")
+    return FileResponse(
+        path=file_path,
+        filename=file_path.name,
+        media_type="application/octet-stream",
+    )
+
+
+async def _require_track_purchase(
+    track_id: int,
+    current_user: User,
+    session: AsyncSession,
+) -> None:
+    purchase_id = await session.scalar(
+        select(Purchase.id).where(
+            Purchase.user_id == current_user.id,
+            Purchase.track_id == track_id,
+        )
+    )
+    if purchase_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Purchase required to download this track",
+        )
+
+
+@router.get("/{track_id}/download", response_model=schemas.DownloadResponse)
+async def download_purchased_track(
+    track_id: int,
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+    track_service: TrackService = Depends(get_track_service),
+    storage_service: BaseStorageService = Depends(get_storage_service),
+) -> schemas.DownloadResponse:
+    await _require_track_purchase(track_id, current_user, session)
+    track = await track_service.get_track(session, track_id)
+    normalized_path = normalize_media_url(track.full_file_path)
+    if is_r2_object_key(track.full_file_path):
+        download_url = storage_service.generate_signed_url(track.full_file_path)
+    elif normalized_path and normalized_path.startswith("/media/tracks/"):
+        download_url = f"/tracks/{track.id}/download-file"
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Protected storage is not configured for this track",
+        )
+    return schemas.DownloadResponse(
+        track_id=track.id,
+        full_file_path=(
+            f"/tracks/{track.id}/download-file"
+            if normalized_path and normalized_path.startswith("/media/tracks/")
+            else track.full_file_path
+        ),
+        download_url=download_url,
+    )
+
+
+@router.get("/{track_id}/download-file", response_model=None)
+async def download_purchased_track_file(
+    track_id: int,
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+    track_service: TrackService = Depends(get_track_service),
+    storage_service: BaseStorageService = Depends(get_storage_service),
+) -> FileResponse | RedirectResponse:
+    await _require_track_purchase(track_id, current_user, session)
+    track = await track_service.get_track(session, track_id)
+    if is_r2_object_key(track.full_file_path):
+        return RedirectResponse(
+            url=storage_service.generate_signed_url(track.full_file_path),
+            status_code=302,
+        )
     file_path = resolve_uploaded_file_path(track.full_file_path, "tracks")
     return FileResponse(
         path=file_path,

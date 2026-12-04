@@ -34,7 +34,16 @@ function AppContent() {
   const [checkoutOrder, setCheckoutOrder] = useState(null);
   const [cartLoading, setCartLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
-  const [checkoutNotice, setCheckoutNotice] = useState('');
+  const [whopOrderId] = useState(
+    () => new URLSearchParams(window.location.search).get('whop_order') || ''
+  );
+  const [whopOrder, setWhopOrder] = useState(null);
+  const [whopOrderLoading, setWhopOrderLoading] = useState(false);
+  const [whopOrderError, setWhopOrderError] = useState('');
+  const [whopOrderRefreshKey, setWhopOrderRefreshKey] = useState(0);
+  const [checkoutReturnStatus] = useState(
+    () => new URLSearchParams(window.location.search).get('status')
+  );
   const t = {
     free: lang === 'ar' ? 'مجاني' : 'Free',
     signIn: lang === 'ar' ? 'تسجيل الدخول' : 'Sign In',
@@ -71,27 +80,66 @@ function AppContent() {
     signInToCheckout: lang === 'ar' ? 'سجّل الدخول للمتابعة إلى الدفع.' : 'Sign in to continue to checkout.',
     checkoutStartFailed: lang === 'ar' ? 'تعذر بدء الدفع.' : 'Could not start checkout.',
     creatingCheckout: lang === 'ar' ? 'جارٍ تجهيز الدفع...' : 'Preparing checkout...',
-    paymentReturned: lang === 'ar'
-      ? 'تمت العودة من صفحة الدفع. سيتم تأكيد الطلب وتسليم الملفات بعد تحقق الدفع.'
-      : 'You returned from checkout. The order and downloads will be confirmed after payment verification.',
-    paymentFailed: lang === 'ar'
-      ? 'لم يكتمل الدفع. لم يتم تأكيد الطلب.'
-      : 'Checkout was not completed. The order has not been confirmed.',
-    paymentPending: lang === 'ar'
-      ? 'الدفع قيد المعالجة. سيتم تسليم الملفات بعد تأكيده.'
-      : 'Payment is processing. Downloads will be available after confirmation.',
+    orderTitle: lang === 'ar' ? 'حالة الطلب' : 'Order status',
+    orderLoading: lang === 'ar' ? 'جارٍ التحقق من طلبك...' : 'Checking your order...',
+    orderProcessing: lang === 'ar'
+      ? 'لم يتم تأكيد الدفع بعد. ستظهر الملفات هنا بعد التحقق.'
+      : 'Payment is not confirmed yet. Your tracks will appear here after verification.',
+    deliveryProcessing: lang === 'ar'
+      ? 'تم تأكيد الدفع، ويجري تجهيز الملفات.'
+      : 'Payment is confirmed. Your downloads are being prepared.',
+    orderConfirmed: lang === 'ar' ? 'تم تأكيد طلبك. يمكنك تنزيل المقاطع أدناه.' : 'Your order is confirmed. Download your tracks below.',
+    orderFailed: lang === 'ar' ? 'لم يتم تأكيد الدفع لهذا الطلب.' : 'Payment was not confirmed for this order.',
+    checkoutCancelled: lang === 'ar' ? 'تم إلغاء الدفع أو لم يكتمل.' : 'Checkout was canceled or not completed.',
+    orderSignIn: lang === 'ar' ? 'سجّل الدخول لعرض حالة طلبك وتنزيلاتك.' : 'Sign in to view your order status and downloads.',
+    orderLoadFailed: lang === 'ar' ? 'تعذر تحميل حالة الطلب.' : 'Could not load the order status.',
+    checkOrder: lang === 'ar' ? 'تحقق مجددًا' : 'Check again',
+    orderTracks: lang === 'ar' ? 'المقاطع المشتراة' : 'Purchased tracks',
+    downloadTrack: lang === 'ar' ? 'تنزيل' : 'Download',
   };
 
   const isAdmin = user?.is_admin === true;
   const loading = authLoading || tracksLoading;
   const cartTotal = cart.reduce((total, track) => total + Number(track.price || 0), 0);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const orderId = params.get('whop_order');
-    const status = params.get('status');
-    if (!orderId || !status) return;
-    setCheckoutNotice(status === 'succeeded' ? t.paymentReturned : ['failed', 'canceled'].includes(status) ? t.paymentFailed : t.paymentPending);
-  }, [lang]);
+    if (!whopOrderId || authLoading || !user) return undefined;
+    let cancelled = false;
+    let timeoutId;
+    let attempts = 0;
+    setWhopOrder(null);
+    setWhopOrderError('');
+
+    const fetchOrder = async () => {
+      setWhopOrderLoading(true);
+      try {
+        const response = await api.get(
+          `/api/v1/whop/orders/${encodeURIComponent(String(whopOrderId))}`
+        );
+        if (cancelled) return;
+        setWhopOrder(response.data);
+        setWhopOrderError('');
+        if (
+          ['pending', 'paid_pending_delivery'].includes(response.data.status)
+          && attempts < 5
+        ) {
+          attempts += 1;
+          timeoutId = window.setTimeout(fetchOrder, 2000);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setWhopOrderError(getApiErrorMessage(error, t.orderLoadFailed));
+        }
+      } finally {
+        if (!cancelled) setWhopOrderLoading(false);
+      }
+    };
+
+    void fetchOrder();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [whopOrderId, user?.id, authLoading, whopOrderRefreshKey, lang]);
   useEffect(() => {
     let cancelled = false;
     api.get('/albums')
@@ -312,10 +360,67 @@ function AppContent() {
             {downloadError}
           </div>
         )}
-        {checkoutNotice && (
-          <div className="mb-6 rounded-lg border border-emerald-700 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
-            {checkoutNotice}
-          </div>
+        {whopOrderId && (
+          <section className="mb-6 rounded-xl border border-[#41464b] bg-[#222529] p-4 sm:p-5" aria-live="polite">
+            <h2 className="font-semibold text-white">{t.orderTitle}</h2>
+            {authLoading || (whopOrderLoading && !whopOrder) ? (
+              <p className="mt-2 text-sm text-slate-300">{t.orderLoading}</p>
+            ) : !user ? (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <p className="text-sm text-slate-300">{t.orderSignIn}</p>
+                <button
+                  type="button"
+                  onClick={() => setAuthModal({ isOpen: true, mode: 'login' })}
+                  className="rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-600"
+                >
+                  {t.signIn}
+                </button>
+              </div>
+            ) : whopOrderError ? (
+              <p className="mt-2 text-sm text-red-300">{whopOrderError}</p>
+            ) : whopOrder ? (
+              <>
+                <p className={`mt-2 text-sm ${whopOrder.status === 'success' ? 'text-emerald-300' : whopOrder.status === 'failed' ? 'text-red-300' : 'text-amber-200'}`}>
+                  {whopOrder.status === 'success'
+                    ? t.orderConfirmed
+                    : whopOrder.status === 'failed'
+                      ? (['failed', 'canceled'].includes(checkoutReturnStatus) ? t.checkoutCancelled : t.orderFailed)
+                      : whopOrder.status === 'paid_pending_delivery'
+                        ? t.deliveryProcessing
+                        : (['failed', 'canceled'].includes(checkoutReturnStatus) ? t.checkoutCancelled : t.orderProcessing)}
+                </p>
+                {whopOrder.status === 'success' && whopOrder.items.length > 0 && (
+                  <ul className="mt-4 divide-y divide-white/10">
+                    {whopOrder.items.map((track) => (
+                      <li key={track.id} className="flex items-center justify-between gap-4 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-white">{track.title}</p>
+                          <p className="text-sm text-slate-400">{track.artist}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadTrack({ ...track, is_free: false })}
+                          className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600"
+                        >
+                          {t.downloadTrack}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {whopOrder.status !== 'success' && whopOrder.status !== 'failed' && (
+                  <button
+                    type="button"
+                    onClick={() => setWhopOrderRefreshKey((key) => key + 1)}
+                    disabled={whopOrderLoading}
+                    className="mt-3 rounded-lg border border-[#555b60] px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-60"
+                  >
+                    {whopOrderLoading ? t.orderLoading : t.checkOrder}
+                  </button>
+                )}
+              </>
+            ) : null}
+          </section>
         )}
 
         <div className="mb-5 flex flex-wrap items-center gap-2">

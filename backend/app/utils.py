@@ -12,6 +12,7 @@ UPLOAD_ROOT = Path(__file__).resolve().parent / "uploads"
 TRACK_UPLOAD_DIR = UPLOAD_ROOT / "tracks"
 PREVIEW_UPLOAD_DIR = UPLOAD_ROOT / "previews"
 COVER_UPLOAD_DIR = UPLOAD_ROOT / "covers"
+PROFILE_UPLOAD_DIR = UPLOAD_ROOT / "profile"
 
 MAX_TRACK_UPLOAD_BYTES = int(os.getenv("MAX_TRACK_UPLOAD_BYTES", str(250 * 1024 * 1024)))
 MAX_PREVIEW_UPLOAD_BYTES = int(os.getenv("MAX_PREVIEW_UPLOAD_BYTES", str(50 * 1024 * 1024)))
@@ -23,6 +24,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 TRACK_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 PREVIEW_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 COVER_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+PROFILE_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 def build_storage_name(filename: str) -> str:
     """Generate unique filename for uploaded file."""

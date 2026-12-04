@@ -1,4 +1,5 @@
 import pytest
+from uuid import uuid4
 from types import SimpleNamespace
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import select
@@ -12,6 +13,7 @@ from app.dependencies import get_storage_service
 from app.models import Album, PendingRegistration, User, Track
 from app import auth, schemas
 from app.rate_limit import limiter
+from app.utils import COVER_UPLOAD_DIR, PREVIEW_UPLOAD_DIR, TRACK_UPLOAD_DIR
 
 
 # Test database setup
@@ -909,8 +911,8 @@ class TestFreeDownloads:
         response = await client.get(f"/tracks/{track.id}/free-download")
         assert response.status_code == 200
         data = response.json()
-        assert data["download_url"] == "/media/tracks/sample.mp3"
-        assert data["full_file_path"] == "/media/tracks/sample.mp3"
+        assert data["download_url"] == f"/tracks/{track.id}/free-download-file"
+        assert data["full_file_path"] == f"/tracks/{track.id}/free-download-file"
 
     @pytest.mark.asyncio
     async def test_free_download_returns_signed_url_for_r2_object(self, client, test_db, monkeypatch):
@@ -1096,3 +1098,91 @@ class TestEdgeCases:
                 preview_url="https://example.com/preview.mp3",
                 full_file_path="https://example.com/full.mp3",
             )
+
+
+class TestPasswordResetSecurity:
+    @pytest.mark.asyncio
+    async def test_password_reset_token_is_single_use_and_not_an_access_token(
+        self, client, test_db, monkeypatch
+    ):
+        _, AsyncSessionLocal = test_db
+        async with AsyncSessionLocal() as session:
+            user = await create_user_record(session, "reset-security@example.com", "password123")
+            user_id = user.id
+
+        sent_tokens = []
+        monkeypatch.setattr(
+            "app.routers.password_reset.send_password_reset_email",
+            lambda email, token, lang="en": sent_tokens.append(token),
+        )
+        request_response = await client.post(
+            "/password/request",
+            json={"email": "reset-security@example.com", "lang": "en"},
+        )
+        assert request_response.status_code == 200
+        reset_token = sent_tokens[0]
+
+        access_response = await client.post(
+            "/albums",
+            headers={"Authorization": f"Bearer {reset_token}"},
+            json={"title": "Unauthorized album"},
+        )
+        assert access_response.status_code == 401
+
+        confirm_response = await client.post(
+            "/password/confirm",
+            json={"token": reset_token, "new_password": "newpassword123"},
+        )
+        assert confirm_response.status_code == 200
+
+        replay_response = await client.post(
+            "/password/confirm",
+            json={"token": reset_token, "new_password": "anotherpassword123"},
+        )
+        assert replay_response.status_code == 400
+
+        async with AsyncSessionLocal() as session:
+            updated_user = await session.get(User, user_id)
+            assert updated_user is not None
+            assert auth.verify_password("newpassword123", updated_user.hashed_password)
+            assert updated_user.password_reset_token_hash is None
+
+
+class TestPrivateTrackMedia:
+    @pytest.mark.asyncio
+    async def test_track_files_are_not_public_but_previews_and_covers_are(
+        self, client, test_db
+    ):
+        _, AsyncSessionLocal = test_db
+        filename = f"{uuid4().hex}.mp3"
+        track_file = TRACK_UPLOAD_DIR / filename
+        preview_file = PREVIEW_UPLOAD_DIR / filename
+        cover_filename = f"{uuid4().hex}.jpg"
+        cover_file = COVER_UPLOAD_DIR / cover_filename
+        track_file.write_bytes(b"private full track")
+        preview_file.write_bytes(b"public preview")
+        cover_file.write_bytes(b"public cover")
+
+        try:
+            async with AsyncSessionLocal() as session:
+                track = await create_track_record(
+                    session,
+                    is_free=False,
+                    full_file_path=f"/media/tracks/{filename}",
+                )
+
+            direct_file_response = await client.get(f"/media/tracks/{filename}")
+            protected_file_response = await client.get(
+                f"/tracks/{track.id}/free-download-file"
+            )
+            preview_response = await client.get(f"/media/previews/{filename}")
+            cover_response = await client.get(f"/media/covers/{cover_filename}")
+
+            assert direct_file_response.status_code == 404
+            assert protected_file_response.status_code == 403
+            assert preview_response.status_code == 200
+            assert cover_response.status_code == 200
+        finally:
+            track_file.unlink(missing_ok=True)
+            preview_file.unlink(missing_ok=True)
+            cover_file.unlink(missing_ok=True)

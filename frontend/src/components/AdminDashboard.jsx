@@ -66,7 +66,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     whopPlanId: 'معرّف خطة Whop',
     whopPlanHint: 'أنشئ خطة لمرة واحدة بالدولار لكل مقطع مدفوع في Whop، ثم الصق معرّف plan_ هنا. اجعل السعر مطابقًا للسعر المعروض.',
     webhookSetup: 'إعداد Webhook في Whop',
-    whopSetupInstructions: 'في Whop Dashboard > Developer > Webhooks، أضف عنوان الموقع العام /api/v1/webhooks/whop واشترك في payment.succeeded. احفظ السر ws_ كمتغير WHOP_WEBHOOK_SECRET في الخادم فقط.',
+    whopSetupInstructions: 'في Whop Dashboard > Developer > Webhooks، أضف عنوان الموقع العام /api/v1/webhooks/whop واشترك في payment.succeeded. انسخ سر التوقيع كاملًا بما فيه البادئة ws_ أو whsec_ إلى WHOP_WEBHOOK_SECRET في Railway، من دون علامات اقتباس.',
   } : {
     dashboard: 'Admin Dashboard', users: 'User Management', albums: 'Albums', tracks: 'Tracks', settings: 'Settings',
     siteSections: 'Site sections', free: 'Free',
@@ -97,7 +97,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     whopPlanId: 'Whop plan ID',
     whopPlanHint: 'Create a one-time USD plan for each paid track in Whop, then paste its plan_ ID here. Keep its price equal to the displayed track price.',
     webhookSetup: 'Whop webhook setup',
-    whopSetupInstructions: 'In Whop Dashboard > Developer > Webhooks, add the public site URL /api/v1/webhooks/whop and subscribe to payment.succeeded. Save the ws_ secret as WHOP_WEBHOOK_SECRET on the backend only.',
+    whopSetupInstructions: 'In Whop Dashboard > Developer > Webhooks, add the public site URL /api/v1/webhooks/whop and subscribe to payment.succeeded. Copy the full signing secret, including its ws_ or whsec_ prefix, into Railway as WHOP_WEBHOOK_SECRET without quotation marks.',
   };
   const [tab, setTab] = useState('users');
   const [users, setUsers] = useState([]);

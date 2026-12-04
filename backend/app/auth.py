@@ -132,6 +132,12 @@ async def get_current_user(
     """
     token = get_bearer_token_from_request(request)
     payload = decode_token(token)
+    if payload.get("pw_reset") is True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid access token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     email = payload.get("sub")
     if not isinstance(email, str):
         raise HTTPException(

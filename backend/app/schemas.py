@@ -322,6 +322,21 @@ class CheckoutOrderResponse(DTO):
     items: list[CheckoutItem]
 
 
+class WhopOrderTrack(DTO):
+    id: int
+    title: str
+    artist: str
+
+
+WhopOrderState = Literal["pending", "paid_pending_delivery", "success", "failed"]
+
+
+class WhopOrderStatusResponse(DTO):
+    order_id: str
+    status: WhopOrderState
+    items: list[WhopOrderTrack]
+
+
 def calculate_discounted_price(price: float, discount_percent: float) -> float:
     """
     Calculate discounted price.

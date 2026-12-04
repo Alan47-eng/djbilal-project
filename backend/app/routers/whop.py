@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import json
 import logging
 import os
 import time
+from decimal import Decimal, InvalidOperation
+from typing import cast
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -25,12 +28,66 @@ router = APIRouter(prefix="/api/v1", tags=["whop"])
 WEBHOOK_TOLERANCE_SECONDS = 300
 
 
+def _normalize_webhook_secret(secret: str) -> str:
+    normalized = secret.strip()
+    if (
+        len(normalized) >= 2
+        and normalized[0] == normalized[-1]
+        and normalized[0] in {"'", '"'}
+    ):
+        normalized = normalized[1:-1].strip()
+    return normalized
+
+
 def _webhook_key(secret: str) -> bytes:
-    encoded_secret = secret.removeprefix("whsec_").removeprefix("ws_")
+    normalized_secret = _normalize_webhook_secret(secret)
+    has_prefix = normalized_secret.startswith(("whsec_", "ws_"))
+    encoded_secret = normalized_secret.removeprefix("whsec_").removeprefix("ws_")
+    padded_secret = encoded_secret + "=" * (-len(encoded_secret) % 4)
     try:
-        return base64.b64decode(encoded_secret, validate=True)
-    except (ValueError, base64.binascii.Error):
-        return secret.encode("utf-8")
+        return base64.b64decode(
+            padded_secret, altchars=b"-_", validate=True
+        )
+    except (ValueError, binascii.Error):
+        return b"" if has_prefix else normalized_secret.encode("utf-8")
+
+
+def _verify_whop_signature(
+    secret: str,
+    webhook_id: str,
+    webhook_timestamp: str,
+    body: bytes,
+    signature_header: str,
+    *,
+    now: float | None = None,
+) -> tuple[bool, str]:
+    secret = _normalize_webhook_secret(secret)
+    if not secret:
+        return False, "missing_secret"
+    if not webhook_id or not webhook_timestamp or not signature_header:
+        return False, "missing_signature_headers"
+    try:
+        timestamp = int(webhook_timestamp)
+    except ValueError:
+        return False, "invalid_timestamp"
+    current_time = time.time() if now is None else now
+    if abs(current_time - timestamp) > WEBHOOK_TOLERANCE_SECONDS:
+        return False, "stale_timestamp"
+
+    key = _webhook_key(secret)
+    if not key:
+        return False, "invalid_secret_encoding"
+    signed_content = b".".join(
+        (webhook_id.encode("utf-8"), webhook_timestamp.encode("utf-8"), body)
+    )
+    expected = base64.b64encode(
+        hmac.new(key, signed_content, hashlib.sha256).digest()
+    ).decode("ascii")
+    for versioned_signature in signature_header.split():
+        version, separator, signature = versioned_signature.partition(",")
+        if separator and version == "v1" and hmac.compare_digest(expected, signature):
+            return True, "valid"
+    return False, "signature_mismatch"
 
 
 def verify_whop_signature(
@@ -42,27 +99,10 @@ def verify_whop_signature(
     *,
     now: float | None = None,
 ) -> bool:
-    if not secret or not webhook_id or not webhook_timestamp or not signature_header:
-        return False
-    try:
-        timestamp = int(webhook_timestamp)
-    except ValueError:
-        return False
-    current_time = time.time() if now is None else now
-    if abs(current_time - timestamp) > WEBHOOK_TOLERANCE_SECONDS:
-        return False
-
-    signed_content = b".".join(
-        (webhook_id.encode("utf-8"), webhook_timestamp.encode("utf-8"), body)
+    is_valid, _ = _verify_whop_signature(
+        secret, webhook_id, webhook_timestamp, body, signature_header, now=now
     )
-    expected = base64.b64encode(
-        hmac.new(_webhook_key(secret), signed_content, hashlib.sha256).digest()
-    ).decode("ascii")
-    for versioned_signature in signature_header.split():
-        version, separator, signature = versioned_signature.partition(",")
-        if separator and version == "v1" and hmac.compare_digest(expected, signature):
-            return True
-    return False
+    return is_valid
 
 
 def _payment_from_event(payload: object) -> tuple[str, dict[str, object]] | None:
@@ -101,6 +141,49 @@ def _paid_plan_ids(payment: dict[str, object]) -> list[str] | None:
             return None
         plan_ids.append(plan_id)
     return plan_ids
+
+
+def _payment_amount_minor(payment: dict[str, object]) -> int | None:
+    for key in ("amount_minor", "amount_in_cents", "total_amount_minor"):
+        value = payment.get(key)
+        if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                return None
+            try:
+                amount = Decimal(str(value))
+            except InvalidOperation:
+                return None
+            if not amount.is_finite():
+                return None
+            if amount != amount.to_integral_value():
+                return None
+            return int(amount)
+
+    for key in ("total", "amount", "total_amount"):
+        value = payment.get(key)
+        if isinstance(value, dict):
+            value = value.get("amount")
+        if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                return None
+            try:
+                amount = Decimal(str(value))
+            except InvalidOperation:
+                return None
+            if not amount.is_finite():
+                return None
+            minor_amount = amount * 100
+            if amount < 0 or minor_amount != minor_amount.to_integral_value():
+                return None
+            return int(minor_amount)
+    return None
+
+
+def _payment_currency(payment: dict[str, object]) -> str | None:
+    currency = payment.get("currency")
+    if isinstance(currency, dict):
+        currency = currency.get("code") or currency.get("name")
+    return currency.upper() if isinstance(currency, str) else None
 
 
 @router.post("/whop/orders", response_model=schemas.CheckoutOrderResponse)
@@ -180,11 +263,17 @@ async def receive_whop_webhook(
     webhook_timestamp: str = Header(alias="webhook-timestamp"),
     webhook_signature: str = Header(alias="webhook-signature"),
 ) -> dict[str, str]:
-    secret = os.getenv("WHOP_WEBHOOK_SECRET", "")
+    secret = _normalize_webhook_secret(os.getenv("WHOP_WEBHOOK_SECRET", ""))
     body = await request.body()
-    if not verify_whop_signature(
+    is_valid, failure_reason = _verify_whop_signature(
         secret, webhook_id, webhook_timestamp, body, webhook_signature
-    ):
+    )
+    if not is_valid:
+        logger.warning(
+            "Rejected Whop webhook signature: reason=%s webhook_id=%s",
+            failure_reason,
+            webhook_id,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Whop webhook signature",
@@ -234,6 +323,22 @@ async def receive_whop_webhook(
             status_code=status.HTTP_409_CONFLICT,
             detail="Whop payment items do not match the order",
         )
+    payment_amount_minor = _payment_amount_minor(payment)
+    payment_currency = _payment_currency(payment)
+    if (
+        payment_amount_minor is None
+        or payment_currency != "USD"
+        or order.currency != 1
+        or payment_amount_minor < order.total_amount_minor
+    ):
+        logger.warning(
+            "Rejecting Whop payment %s for order %s due to amount/currency mismatch",
+            payment_id,
+            order_id,
+        )
+        order.status = "failed"
+        await session.commit()
+        return {"status": "rejected"}
     if order.whop_payment_id and order.whop_payment_id != payment_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -250,7 +355,7 @@ async def receive_whop_webhook(
             )
         )
     order.whop_payment_id = payment_id
-    if order.status == "pending":
+    if order.status in {"pending", "failed"}:
         order.status = "paid_pending_delivery"
         order.paid_at = func.now()
     await session.commit()
@@ -262,6 +367,51 @@ async def receive_whop_webhook(
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         return {"status": "delivery_pending"}
     return {"status": "success"}
+
+
+@router.get(
+    "/whop/orders/{order_id}", response_model=schemas.WhopOrderStatusResponse
+)
+async def get_whop_order_status(
+    order_id: str,
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> schemas.WhopOrderStatusResponse:
+    result = await session.execute(
+        select(Order).where(
+            Order.platform_order_id == order_id,
+            Order.user_id == current_user.id,
+        )
+    )
+    order = result.scalar_one_or_none()
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Whop order not found",
+        )
+
+    delivered_items: list[schemas.WhopOrderTrack] = []
+    if order.status == "success":
+        items_result = await session.execute(
+            select(OrderItem, Track)
+            .join(Track, Track.id == OrderItem.track_id)
+            .where(OrderItem.order_id == order.id)
+            .order_by(OrderItem.id)
+        )
+        delivered_items = [
+            schemas.WhopOrderTrack(
+                id=track.id,
+                title=track.title,
+                artist=track.artist,
+            )
+            for _, track in items_result.all()
+        ]
+
+    return schemas.WhopOrderStatusResponse(
+        order_id=order.platform_order_id,
+        status=cast(schemas.WhopOrderState, order.status),
+        items=delivered_items,
+    )
 
 
 @router.post("/admin/whop/orders/{order_id}/retry-delivery")

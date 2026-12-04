@@ -24,6 +24,7 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     full_name = Column(String(255), nullable=True)
     hashed_password = Column(String(255), nullable=False)
+    password_reset_token_hash = Column(String(64), nullable=True)
     is_admin = Column(Boolean, default=False, nullable=False)
     email_verified = Column(Boolean, default=True, server_default="true", nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
