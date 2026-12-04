@@ -13,13 +13,13 @@ from typing import cast
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import auth, schemas
 from ..database import get_session
 from ..money import price_to_minor_units
-from ..models import Order, OrderItem, Purchase, Track, User, WhopWebhookEvent
+from ..models import CartItem, Order, OrderItem, Purchase, Track, User, WhopWebhookEvent
 from ..order_delivery import deliver_order as _deliver_order
 from .dependencies import require_admin
 
@@ -184,6 +184,111 @@ def _payment_currency(payment: dict[str, object]) -> str | None:
     if isinstance(currency, dict):
         currency = currency.get("code") or currency.get("name")
     return currency.upper() if isinstance(currency, str) else None
+
+
+@router.get("/cart", response_model=schemas.CartResponse)
+async def get_cart(
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> schemas.CartResponse:
+    result = await session.execute(
+        select(CartItem.track_id, Track.is_free, Track.whop_plan_id)
+        .join(Track, Track.id == CartItem.track_id)
+        .where(CartItem.user_id == current_user.id)
+        .order_by(CartItem.id)
+    )
+    cart_rows = result.all()
+    track_ids = [row.track_id for row in cart_rows]
+    if not track_ids:
+        return schemas.CartResponse(track_ids=[])
+
+    owned_result = await session.execute(
+        select(Purchase.track_id).where(
+            Purchase.user_id == current_user.id,
+            Purchase.track_id.in_(track_ids),
+        )
+    )
+    owned_track_ids = set(owned_result.scalars().all())
+    return schemas.CartResponse(
+        track_ids=[
+            row.track_id
+            for row in cart_rows
+            if not row.is_free
+            and row.whop_plan_id
+            and row.track_id not in owned_track_ids
+        ]
+    )
+
+
+@router.put("/cart", response_model=schemas.CartResponse)
+async def replace_cart(
+    cart: schemas.CartUpdate,
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> schemas.CartResponse:
+    available_ids: list[int] = []
+    if cart.track_ids:
+        tracks_result = await session.execute(
+            select(Track).where(Track.id.in_(cart.track_ids))
+        )
+        tracks_by_id = {track.id: track for track in tracks_result.scalars().all()}
+        if len(tracks_by_id) != len(cart.track_ids):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="One or more cart tracks were not found",
+            )
+        if any(
+            tracks_by_id[track_id].is_free
+            or not tracks_by_id[track_id].whop_plan_id
+            for track_id in cart.track_ids
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Only paid tracks available through Whop can be saved in the cart",
+            )
+        owned_result = await session.execute(
+            select(Purchase.track_id).where(
+                Purchase.user_id == current_user.id,
+                Purchase.track_id.in_(cart.track_ids),
+            )
+        )
+        owned_track_ids = set(owned_result.scalars().all())
+        available_ids = [
+            track_id for track_id in cart.track_ids if track_id not in owned_track_ids
+        ]
+
+    await session.execute(
+        delete(CartItem).where(CartItem.user_id == current_user.id)
+    )
+    session.add_all(
+        CartItem(user_id=current_user.id, track_id=track_id)
+        for track_id in available_ids
+    )
+    await session.commit()
+    return schemas.CartResponse(track_ids=available_ids)
+
+
+@router.get("/purchases", response_model=list[schemas.PurchasedTrackResponse])
+async def list_purchased_tracks(
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[schemas.PurchasedTrackResponse]:
+    result = await session.execute(
+        select(Purchase, Track)
+        .join(Track, Track.id == Purchase.track_id)
+        .where(Purchase.user_id == current_user.id)
+        .order_by(Purchase.purchased_at.desc(), Track.id)
+    )
+    return [
+        schemas.PurchasedTrackResponse(
+            id=track.id,
+            title=track.title,
+            artist=track.artist,
+            cover_image_url=track.cover_image_url,
+            purchased_at=purchase.purchased_at,
+        )
+        for purchase, track in result.all()
+    ]
 
 
 @router.post("/whop/orders", response_model=schemas.CheckoutOrderResponse)

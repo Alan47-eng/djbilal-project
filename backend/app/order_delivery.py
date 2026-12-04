@@ -1,9 +1,9 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Order, OrderItem, Purchase
+from .models import CartItem, Order, OrderItem, Purchase
 
 
 async def deliver_order(session: AsyncSession, platform_order_id: str) -> None:
@@ -42,6 +42,12 @@ async def deliver_order(session: AsyncSession, platform_order_id: str) -> None:
         await session.execute(
             insert_statement.on_conflict_do_nothing(
                 index_elements=[Purchase.user_id, Purchase.track_id]
+            )
+        )
+        await session.execute(
+            delete(CartItem).where(
+                CartItem.user_id == order.user_id,
+                CartItem.track_id.in_([item.track_id for item in items]),
             )
         )
         order.status = "success"

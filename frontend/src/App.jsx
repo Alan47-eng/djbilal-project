@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info, ShoppingCart, X, Trash2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TrackProvider, useTracks } from './context/TrackContext';
@@ -16,6 +16,24 @@ import { getApiErrorMessage } from './utils/errors';
 import api, { resolveAssetUrl } from './api';
 import WhopCheckout from './components/WhopCheckout';
 
+const CART_STORAGE_KEY = 'djbilal_cart';
+
+const loadSavedCart = () => {
+  try {
+    const savedCart = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) || '[]');
+    if (!Array.isArray(savedCart)) return [];
+    return savedCart.filter(
+      (track, index) =>
+        track
+        && Number.isInteger(Number(track.id))
+        && Number(track.id) > 0
+        && savedCart.findIndex((item) => Number(item?.id) === Number(track.id)) === index
+    );
+  } catch {
+    return [];
+  }
+};
+
 function AppContent() {
   const { lang, setLang, isRTL } = useLanguage();
   const { user, logout, loading: authLoading } = useAuth();
@@ -24,16 +42,24 @@ function AppContent() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [authModal, setAuthModal] = useState({ isOpen: false, mode: 'login' });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('albums'); // 'albums' | 'free' | 'about'
+  const [activeTab, setActiveTab] = useState('albums');
   const [albums, setAlbums] = useState([]);
   const [albumsError, setAlbumsError] = useState('');
   const [selectedAlbumId, setSelectedAlbumId] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(loadSavedCart);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOrder, setCheckoutOrder] = useState(null);
   const [cartLoading, setCartLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
+  const [cartSyncedUserId, setCartSyncedUserId] = useState(null);
+  const [cartSyncError, setCartSyncError] = useState('');
+  const cartRef = useRef(cart);
+  const cartUpdateQueue = useRef(Promise.resolve());
+  const [purchasedTracks, setPurchasedTracks] = useState([]);
+  const [purchasesLoading, setPurchasesLoading] = useState(false);
+  const [purchasesError, setPurchasesError] = useState('');
+  const [purchasesRefreshKey, setPurchasesRefreshKey] = useState(0);
   const [whopOrderId] = useState(
     () => new URLSearchParams(window.location.search).get('whop_order') || ''
   );
@@ -96,11 +122,126 @@ function AppContent() {
     checkOrder: lang === 'ar' ? 'تحقق مجددًا' : 'Check again',
     orderTracks: lang === 'ar' ? 'المقاطع المشتراة' : 'Purchased tracks',
     downloadTrack: lang === 'ar' ? 'تنزيل' : 'Download',
+    purchases: lang === 'ar' ? 'المشتريات' : 'Purchased',
+    purchasesDescription: lang === 'ar' ? 'المقاطع التي اشتريتها من حسابك.' : 'Tracks you have purchased with this account.',
+    noPurchases: lang === 'ar' ? 'لا توجد مشتريات بعد.' : 'You have no purchases yet.',
+    signInToPurchases: lang === 'ar' ? 'سجّل الدخول لعرض المقاطع التي اشتريتها.' : 'Sign in to view the tracks you have purchased.',
+    purchasesLoadFailed: lang === 'ar' ? 'تعذر تحميل مشترياتك.' : 'Could not load your purchases.',
+    cartSyncFailed: lang === 'ar' ? 'تعذر مزامنة السلة مع حسابك. ستبقى محفوظة على هذا الجهاز.' : 'Could not sync your cart with your account. It is still saved on this device.',
+    cartStorageFailed: lang === 'ar' ? 'تعذر حفظ السلة على هذا الجهاز.' : 'Could not save your cart on this device.',
   };
 
   const isAdmin = user?.is_admin === true;
   const loading = authLoading || tracksLoading;
   const cartTotal = cart.reduce((total, track) => total + Number(track.price || 0), 0);
+  cartRef.current = cart;
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      setCartSyncError(t.cartStorageFailed);
+    }
+  }, [cart, lang]);
+  useEffect(() => {
+    if (authLoading || tracksLoading || tracksError) return undefined;
+    if (!user) {
+      setCartSyncedUserId(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setCartSyncedUserId(null);
+    api.get('/api/v1/cart')
+      .then(async ({ data }) => {
+        const tracksById = new Map(tracks.map((track) => [track.id, track]));
+        const desiredIds = [...new Set([
+          ...(Array.isArray(data.track_ids) ? data.track_ids : []),
+          ...cartRef.current.map((track) => Number(track.id)),
+        ])].filter((id) => {
+          const track = tracksById.get(id);
+          return track && !track.is_free && track.whop_plan_id;
+        });
+        const response = await api.put('/api/v1/cart', { track_ids: desiredIds });
+        if (cancelled) return;
+        setCart(
+          response.data.track_ids
+            .map((id) => tracksById.get(id))
+            .filter(Boolean)
+        );
+        setCartSyncError('');
+        setCartSyncedUserId(user.id);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setCartSyncError(getApiErrorMessage(error, t.cartSyncFailed));
+        setCartSyncedUserId(user.id);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, authLoading, tracksLoading, tracksError, tracks]);
+  useEffect(() => {
+    if (!user || cartSyncedUserId !== user.id) return undefined;
+    let cancelled = false;
+    cartUpdateQueue.current = cartUpdateQueue.current
+      .catch(() => {})
+      .then(async () => {
+        if (cancelled) return;
+        const trackIds = cartRef.current.map((track) => Number(track.id));
+        const response = await api.put('/api/v1/cart', { track_ids: trackIds });
+        if (cancelled) return;
+        const tracksById = new Map(tracks.map((track) => [track.id, track]));
+        setCart((current) => {
+          const currentIds = current.map((track) => track.id);
+          const savedIds = response.data.track_ids;
+          if (currentIds.length === savedIds.length && currentIds.every((id, index) => id === savedIds[index])) {
+            return current;
+          }
+          return savedIds.map((id) => tracksById.get(id)).filter(Boolean);
+        });
+        setCartSyncError('');
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setCartSyncError(getApiErrorMessage(error, t.cartSyncFailed));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, cartSyncedUserId, user?.id, tracks]);
+  useEffect(() => {
+    if (!user) {
+      setPurchasedTracks([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setPurchasesLoading(true);
+    setPurchasesError('');
+    api.get('/api/v1/purchases')
+      .then(({ data }) => {
+        if (!cancelled) setPurchasedTracks(data);
+      })
+      .catch((error) => {
+        if (!cancelled) setPurchasesError(getApiErrorMessage(error, t.purchasesLoadFailed));
+      })
+      .finally(() => {
+        if (!cancelled) setPurchasesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, purchasesRefreshKey, lang]);
+  useEffect(() => {
+    if (whopOrder?.status === 'success') {
+      setPurchasesRefreshKey((key) => key + 1);
+      setCart((current) => current.filter(
+        (track) => !whopOrder.items.some((purchased) => purchased.id === track.id)
+      ));
+    }
+  }, [whopOrder?.status]);
   useEffect(() => {
     if (!whopOrderId || authLoading || !user) return undefined;
     let cancelled = false;
@@ -162,7 +303,6 @@ function AppContent() {
     }
     setDownloadError(null);
     setCart((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
-    setCartOpen(true);
   };
 
   const beginCheckout = async () => {
@@ -454,6 +594,7 @@ function AppContent() {
           {[
              { id: 'albums', label: t.albums, icon: <Library size={15} /> },
              { id: 'free', label: t.free, icon: <Gift size={15} /> },
+             ...(user ? [{ id: 'purchases', label: t.purchases, icon: <Music size={15} /> }] : []),
           ].map((tab) => (
             <button
               key={tab.id}
@@ -618,6 +759,68 @@ function AppContent() {
               </section>
             )}
 
+            {activeTab === 'purchases' && (
+              <section className="pb-32">
+                <div className="mb-6">
+                  <p className="mb-1 inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                    <Music size={12} />
+                    {t.purchases}
+                  </p>
+                  <h2 className="mt-2 text-2xl font-bold text-white">{t.purchases}</h2>
+                  <p className="mt-1 max-w-xl text-sm text-slate-400">{t.purchasesDescription}</p>
+                </div>
+                {!user ? (
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-300">
+                    <p>{t.signInToPurchases}</p>
+                    <button
+                      type="button"
+                      onClick={() => setAuthModal({ isOpen: true, mode: 'login' })}
+                      className="mt-4 rounded-lg bg-violet-700 px-4 py-2 font-semibold text-white hover:bg-violet-600"
+                    >
+                      {t.signIn}
+                    </button>
+                  </div>
+                ) : purchasesLoading ? (
+                  <p className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-300">{t.orderLoading}</p>
+                ) : purchasesError ? (
+                  <p className="rounded-2xl border border-red-800 bg-red-950/40 p-8 text-center text-red-200">{purchasesError}</p>
+                ) : purchasedTracks.length === 0 ? (
+                  <p className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-300">{t.noPurchases}</p>
+                ) : (
+                  <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-[#222529] px-4">
+                    {purchasedTracks.map((track) => (
+                      <li key={track.id} className="flex items-center justify-between gap-4 py-4">
+                        <div className="flex min-w-0 items-center gap-3">
+                          {track.cover_image_url ? (
+                            <img
+                              src={resolveAssetUrl(track.cover_image_url)}
+                              alt=""
+                              className="h-12 w-12 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-white/5 text-slate-400">
+                              <Music size={18} />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-white">{track.title}</p>
+                            <p className="truncate text-sm text-slate-400">{track.artist}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadTrack({ ...track, is_free: false })}
+                          className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600"
+                        >
+                          {t.downloadTrack}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
             {/* About tab */}
             {activeTab === 'about' && (
               <section className="pb-32">
@@ -651,6 +854,7 @@ function AppContent() {
               </button>
             </div>
             {checkoutError && <p className="mb-4 rounded-lg border border-red-700 bg-red-950/50 p-3 text-sm text-red-200">{checkoutError}</p>}
+            {cartSyncError && <p className="mb-4 rounded-lg border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-100">{cartSyncError}</p>}
             {checkoutOrder ? (
               <WhopCheckout
                 order={checkoutOrder}

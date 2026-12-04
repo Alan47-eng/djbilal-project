@@ -126,6 +126,18 @@ class Purchase(Base):
     purchased_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    __table_args__ = (
+        UniqueConstraint("user_id", "track_id", name="uq_cart_item_user_track"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    track_id = Column(Integer, ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class WhopWebhookEvent(Base):
     __tablename__ = "whop_webhook_events"
 

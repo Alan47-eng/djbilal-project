@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from app import auth
 from app.database import get_session
 from app.main import app
-from app.models import Base, Order, OrderItem, Purchase, Track, User
+from app.models import Base, CartItem, Order, OrderItem, Purchase, Track, User
 from app.rate_limit import limiter
 from app.routers.whop import verify_whop_signature
 
@@ -168,6 +168,11 @@ async def test_signed_payment_webhook_delivers_tracks_idempotently(
         json={"track_ids": [1, 2]},
     )
     order_id = order_response.json()["order_id"]
+    cart_response = await client.put(
+        "/api/v1/cart",
+        json={"track_ids": [1, 2]},
+    )
+    assert cart_response.json()["track_ids"] == [1, 2]
     secret = "whsec_" + base64.b64encode(b"whop-webhook-test-key").decode()
     monkeypatch.setenv("WHOP_WEBHOOK_SECRET", f' "{secret}" ')
 
@@ -213,9 +218,11 @@ async def test_signed_payment_webhook_delivers_tracks_idempotently(
             select(Order).where(Order.platform_order_id == order_id)
         )
         purchases = (await session.scalars(select(Purchase))).all()
+        cart_items = (await session.scalars(select(CartItem))).all()
         assert order.status == "success"
         assert order.whop_payment_id == "pay_test-payment"
         assert len(purchases) == 2
+        assert cart_items == []
     status_response = await client.get(f"/api/v1/whop/orders/{order_id}")
     assert status_response.status_code == 200
     assert status_response.json()["status"] == "success"
@@ -345,3 +352,49 @@ async def test_order_status_is_only_visible_to_its_owner(whop_client):
 
     response = await client.get(f"/api/v1/whop/orders/{order_id}")
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_user_cart_persists_paid_tracks_and_excludes_owned_tracks(whop_client):
+    client, session_factory = whop_client
+    update = await client.put("/api/v1/cart", json={"track_ids": [1, 2]})
+    assert update.status_code == 200
+    assert update.json()["track_ids"] == [1, 2]
+
+    async with session_factory() as session:
+        session.add(Purchase(user_id=1, track_id=1))
+        await session.commit()
+
+    response = await client.get("/api/v1/cart")
+    assert response.status_code == 200
+    assert response.json()["track_ids"] == [2]
+
+    update_owned = await client.put("/api/v1/cart", json={"track_ids": [1, 2]})
+    assert update_owned.status_code == 200
+    assert update_owned.json()["track_ids"] == [2]
+
+
+@pytest.mark.asyncio
+async def test_purchased_tracks_endpoint_lists_only_current_users_purchases(
+    whop_client,
+):
+    client, session_factory = whop_client
+    async with session_factory() as session:
+        session.add(
+            User(
+                id=2,
+                email="another-user@example.com",
+                hashed_password="not-used",
+            )
+        )
+        session.add_all(
+            [
+                Purchase(user_id=1, track_id=1),
+                Purchase(user_id=2, track_id=2),
+            ]
+        )
+        await session.commit()
+
+    response = await client.get("/api/v1/purchases")
+    assert response.status_code == 200
+    assert [track["id"] for track in response.json()] == [1]

@@ -322,6 +322,31 @@ class CheckoutOrderResponse(DTO):
     items: list[CheckoutItem]
 
 
+class CartUpdate(DTO):
+    track_ids: list[int] = Field(max_length=50)
+
+    @field_validator("track_ids")
+    @classmethod
+    def validate_unique_track_ids(cls, values: list[int]) -> list[int]:
+        if any(track_id <= 0 for track_id in values):
+            raise ValueError("Track IDs must be positive")
+        if len(set(values)) != len(values):
+            raise ValueError("A track can only appear once in the cart")
+        return values
+
+
+class CartResponse(DTO):
+    track_ids: list[int]
+
+
+class PurchasedTrackResponse(DTO):
+    id: int
+    title: str
+    artist: str
+    cover_image_url: str | None = None
+    purchased_at: datetime
+
+
 class WhopOrderTrack(DTO):
     id: int
     title: str
