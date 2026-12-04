@@ -454,12 +454,10 @@ async def receive_whop_webhook(
         zero_amount_test = _zero_amount_test_allowed(owner_email)
     if (
         payment_amount_minor is None
+        or payment_amount_minor < 0
         or payment_currency != "USD"
         or order.currency != 1
-        or (
-            payment_amount_minor < order.total_amount_minor
-            and not zero_amount_test
-        )
+        or (payment_amount_minor == 0 and not zero_amount_test)
     ):
         logger.warning(
             "Rejecting Whop payment %s for order %s due to amount/currency mismatch",
