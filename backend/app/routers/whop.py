@@ -186,6 +186,19 @@ def _payment_currency(payment: dict[str, object]) -> str | None:
     return currency.upper() if isinstance(currency, str) else None
 
 
+def _zero_amount_test_allowed(user_email: str | None) -> bool:
+    if os.getenv("WHOP_ALLOW_ZERO_AMOUNT_TEST_PAYMENTS", "").strip().lower() != "true":
+        return False
+    if not user_email:
+        return False
+    allowed_emails = {
+        email.strip().casefold()
+        for email in os.getenv("WHOP_ZERO_AMOUNT_TEST_EMAILS", "").split(",")
+        if email.strip()
+    }
+    return user_email.strip().casefold() in allowed_emails
+
+
 @router.get("/cart", response_model=schemas.CartResponse)
 async def get_cart(
     current_user: User = Depends(auth.get_current_user),
@@ -430,11 +443,20 @@ async def receive_whop_webhook(
         )
     payment_amount_minor = _payment_amount_minor(payment)
     payment_currency = _payment_currency(payment)
+    zero_amount_test = False
+    if payment_amount_minor == 0:
+        owner_email = await session.scalar(
+            select(User.email).where(User.id == order.user_id)
+        )
+        zero_amount_test = _zero_amount_test_allowed(owner_email)
     if (
         payment_amount_minor is None
         or payment_currency != "USD"
         or order.currency != 1
-        or payment_amount_minor < order.total_amount_minor
+        or (
+            payment_amount_minor < order.total_amount_minor
+            and not zero_amount_test
+        )
     ):
         logger.warning(
             "Rejecting Whop payment %s for order %s due to amount/currency mismatch",
@@ -444,6 +466,12 @@ async def receive_whop_webhook(
         order.status = "failed"
         await session.commit()
         return {"status": "rejected"}
+    if zero_amount_test:
+        logger.info(
+            "Accepting zero-amount Whop test payment %s for order %s",
+            payment_id,
+            order_id,
+        )
     if order.whop_payment_id and order.whop_payment_id != payment_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

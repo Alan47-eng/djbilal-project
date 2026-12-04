@@ -230,10 +230,19 @@ async def test_signed_payment_webhook_delivers_tracks_idempotently(
 
 
 @pytest.mark.asyncio
-async def test_zero_amount_webhook_does_not_confirm_or_deliver_order(
-    whop_client, monkeypatch
+@pytest.mark.parametrize(
+    ("enabled", "allowlist"),
+    [
+        ("false", "whop-test@example.com"),
+        ("true", "another-user@example.com"),
+    ],
+)
+async def test_zero_amount_webhook_requires_enabled_allowlisted_test_user(
+    whop_client, monkeypatch, enabled, allowlist
 ):
     client, session_factory = whop_client
+    monkeypatch.setenv("WHOP_ALLOW_ZERO_AMOUNT_TEST_PAYMENTS", enabled)
+    monkeypatch.setenv("WHOP_ZERO_AMOUNT_TEST_EMAILS", allowlist)
     order_response = await client.post(
         "/api/v1/whop/orders",
         json={"track_ids": [1, 2]},
@@ -287,6 +296,66 @@ async def test_zero_amount_webhook_does_not_confirm_or_deliver_order(
         assert order.status == "failed"
         assert order.whop_payment_id is None
         assert purchases == []
+
+
+@pytest.mark.asyncio
+async def test_zero_amount_webhook_delivers_only_for_allowlisted_test_user(
+    whop_client, monkeypatch
+):
+    client, session_factory = whop_client
+    monkeypatch.setenv("WHOP_ALLOW_ZERO_AMOUNT_TEST_PAYMENTS", "true")
+    monkeypatch.setenv("WHOP_ZERO_AMOUNT_TEST_EMAILS", " WHOP-TEST@example.com ")
+    secret = "whsec_" + base64.b64encode(b"whop-webhook-test-key").decode()
+    monkeypatch.setenv("WHOP_WEBHOOK_SECRET", secret)
+    order_response = await client.post(
+        "/api/v1/whop/orders",
+        json={"track_ids": [1]},
+    )
+    order_id = order_response.json()["order_id"]
+    body = json.dumps(
+        {
+            "type": "payment.succeeded",
+            "data": {
+                "id": "pay_zero-test-coupon",
+                "metadata": {"order_id": order_id},
+                "total": {
+                    "amount": "0.00",
+                    "currency": "usd",
+                    "decimals": 2,
+                    "display_decimals": 2,
+                },
+                "currency": "usd",
+                "line_items": [{"variant_id": "plan_test1", "quantity": 1}],
+            },
+        },
+        separators=(",", ":"),
+    ).encode()
+    webhook_id = "event-zero-test-coupon"
+    timestamp = str(int(time.time()))
+    headers = {
+        "webhook-id": webhook_id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": _signature(secret, webhook_id, timestamp, body),
+    }
+
+    response = await client.post(
+        "/api/v1/webhooks/whop",
+        content=body,
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "success"}
+    async with session_factory() as session:
+        order = await session.scalar(
+            select(Order).where(Order.platform_order_id == order_id)
+        )
+        purchases = (await session.scalars(select(Purchase))).all()
+        assert order.status == "success"
+        assert order.whop_payment_id == "pay_zero-test-coupon"
+        assert [(purchase.user_id, purchase.track_id) for purchase in purchases] == [
+            (1, 1)
+        ]
 
 
 @pytest.mark.asyncio
