@@ -53,9 +53,10 @@ class Track(Base):
     is_free = Column(Boolean, default=False, nullable=False)
     free_download_url = Column(String(1024), nullable=True)
     category = Column(String(50), nullable=False, default="edit")
-    shopier_product_id = Column(String(255), nullable=True, unique=True, index=True)
-    shopier_product_url = Column(String(1024), nullable=True)
+    whop_plan_id = Column(String(255), nullable=True, unique=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class ProfilePhoto(Base):
     __tablename__ = "profile_photos"
 
@@ -91,7 +92,7 @@ class Order(Base):
     total_amount_minor = Column(BigInteger, nullable=False)
     currency = Column(SmallInteger, nullable=False)
     status = Column(String(32), nullable=False, default="pending", server_default="pending", index=True)
-    shopier_payment_id = Column(String(255), nullable=True, unique=True)
+    whop_payment_id = Column(String(255), nullable=True, unique=True, index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     paid_at = Column(DateTime(timezone=True), nullable=True)
     delivered_at = Column(DateTime(timezone=True), nullable=True)
@@ -109,6 +110,7 @@ class OrderItem(Base):
     track_id = Column(Integer, ForeignKey("tracks.id", ondelete="RESTRICT"), nullable=False, index=True)
     track_title = Column(String(255), nullable=False)
     price_minor = Column(Integer, nullable=False)
+    whop_plan_id = Column(String(255), nullable=True)
 
 
 class Purchase(Base):
@@ -123,10 +125,10 @@ class Purchase(Base):
     purchased_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
-class ShopierWebhookEvent(Base):
-    __tablename__ = "shopier_webhook_events"
+class WhopWebhookEvent(Base):
+    __tablename__ = "whop_webhook_events"
 
     id = Column(String(255), primary_key=True)
     event = Column(String(100), nullable=False)
-    shopier_order_id = Column(String(255), nullable=False, index=True)
+    payment_id = Column(String(255), nullable=False, index=True)
     received_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

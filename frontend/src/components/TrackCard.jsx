@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, ExternalLink, Download, Gift } from 'lucide-react';
+import { Play, ShoppingCart, Download, Gift } from 'lucide-react';
 import { resolveAssetUrl } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -54,6 +54,7 @@ const TrackCard = ({
   onPlay,
   onDownload,
   onBuyTrack,
+  inCart = false,
 }) => {
   const { lang } = useLanguage();
   const isFree = track.is_free === true;
@@ -61,8 +62,9 @@ const TrackCard = ({
   const t = {
     playPreview: lang === 'ar' ? 'تشغيل المعاينة' : 'Play preview',
     downloadTrack: lang === 'ar' ? 'تنزيل التراك' : 'Download track',
-    buy: lang === 'ar' ? 'اشترِ عبر Shopier' : 'Buy via Shopier',
-    unavailable: lang === 'ar' ? 'غير متاح بعد' : 'Not listed yet',
+    addToCart: lang === 'ar' ? 'أضف إلى السلة' : 'Add to cart',
+    inCart: lang === 'ar' ? 'أُضيف إلى السلة' : 'In cart',
+    unavailable: lang === 'ar' ? 'غير متاح بعد' : 'Not available yet',
     free: lang === 'ar' ? 'مجاني' : 'Free',
     download: lang === 'ar' ? 'تنزيل' : 'Download',
   };
@@ -101,12 +103,12 @@ const TrackCard = ({
             <button
               type="button"
               onClick={() => onBuyTrack(track)}
-              disabled={!track.shopier_product_url}
+              disabled={!track.whop_plan_id || inCart}
               className="rounded-full bg-violet-600 p-4 text-white transition-all duration-200 hover:scale-105 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-              title={track.shopier_product_url ? t.buy : t.unavailable}
-              aria-label={t.buy}
+              title={!track.whop_plan_id ? t.unavailable : inCart ? t.inCart : t.addToCart}
+              aria-label={t.addToCart}
             >
-              <ExternalLink size={24} />
+              <ShoppingCart size={24} />
             </button>
           )}
         </div>
@@ -160,11 +162,11 @@ const TrackCard = ({
             <button
               type="button"
               onClick={() => onBuyTrack(track)}
-              disabled={!track.shopier_product_url}
+              disabled={!track.whop_plan_id || inCart}
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <ExternalLink size={16} />
-              {track.shopier_product_url ? t.buy : t.unavailable}
+              <ShoppingCart size={16} />
+              {!track.whop_plan_id ? t.unavailable : inCart ? t.inCart : t.addToCart}
             </button>
           )}
         </div>

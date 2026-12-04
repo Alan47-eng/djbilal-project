@@ -212,6 +212,7 @@ class TrackUpdate(DTO):
     is_free: bool | None = None
     free_download_url: str | None = None
     category: str | None = None
+    whop_plan_id: str | None = None
 
     @field_validator('title', 'artist')
     @classmethod
@@ -260,6 +261,19 @@ class TrackUpdate(DTO):
         return v.strip()
 
 
+    @field_validator("whop_plan_id")
+    @classmethod
+    def validate_whop_plan_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            return None
+        if not re.fullmatch(r"plan_[A-Za-z0-9_-]{1,250}", normalized):
+            raise ValueError("Whop plan ID must start with plan_")
+        return normalized
+
+
 class TrackResponse(DTO):
     id: int
     title: str
@@ -271,10 +285,11 @@ class TrackResponse(DTO):
     is_free: bool = False
     free_download_url: str | None = None
     category: str = "edit"
-    shopier_product_url: str | None = None
+    whop_plan_id: str | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True, extra="forbid")
+
 
 class DownloadResponse(DTO):
     track_id: int
@@ -282,6 +297,29 @@ class DownloadResponse(DTO):
     download_url: str
 
     model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+class CheckoutOrderCreate(DTO):
+    track_ids: list[int] = Field(min_length=1, max_length=50)
+
+    @field_validator("track_ids")
+    @classmethod
+    def validate_unique_track_ids(cls, values: list[int]) -> list[int]:
+        if any(track_id <= 0 for track_id in values):
+            raise ValueError("Track IDs must be positive")
+        if len(set(values)) != len(values):
+            raise ValueError("A track can only appear once in the cart")
+        return values
+
+
+class CheckoutItem(DTO):
+    plan: str
+    quantity: int = 1
+
+
+class CheckoutOrderResponse(DTO):
+    order_id: str
+    items: list[CheckoutItem]
 
 
 def calculate_discounted_price(price: float, discount_percent: float) -> float:

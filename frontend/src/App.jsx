@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info } from 'lucide-react';
+import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info, ShoppingCart, X, Trash2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TrackProvider, useTracks } from './context/TrackContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
@@ -11,9 +11,10 @@ import AboutSection from './components/AboutSection';
 import FreeTracksList from './components/FreeTracksList';
 import ResetPassword from './components/ResetPassword';
 import './index.css';
-import { getApiErrorMessage } from './utils/errors';
 import { downloadTrackFile } from './utils/downloads';
+import { getApiErrorMessage } from './utils/errors';
 import api, { resolveAssetUrl } from './api';
+import WhopCheckout from './components/WhopCheckout';
 
 function AppContent() {
   const { lang, setLang, isRTL } = useLanguage();
@@ -28,6 +29,12 @@ function AppContent() {
   const [albumsError, setAlbumsError] = useState('');
   const [selectedAlbumId, setSelectedAlbumId] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [checkoutNotice, setCheckoutNotice] = useState('');
   const t = {
     free: lang === 'ar' ? 'مجاني' : 'Free',
     signIn: lang === 'ar' ? 'تسجيل الدخول' : 'Sign In',
@@ -52,13 +59,39 @@ function AppContent() {
     terms: lang === 'ar' ? 'شروط الاستخدام' : 'Terms of Service',
     refund: lang === 'ar' ? 'سياسة الاسترجاع' : 'Refund Policy',
     contact: lang === 'ar' ? 'اتصل بنا' : 'Contact Us',
-    shopierUnavailable: lang === 'ar'
-      ? 'هذا المقطع غير منشور على Shopier بعد.'
-      : 'This track is not listed on Shopier yet.',
+    cart: lang === 'ar' ? 'السلة' : 'Cart',
+    addToCart: lang === 'ar' ? 'أضف إلى السلة' : 'Add to cart',
+    inCart: lang === 'ar' ? 'أُضيف إلى السلة' : 'In cart',
+    unavailable: lang === 'ar' ? 'غير متاح بعد' : 'Not available yet',
+    remove: lang === 'ar' ? 'إزالة' : 'Remove',
+    emptyCart: lang === 'ar' ? 'سلتك فارغة.' : 'Your cart is empty.',
+    cartTotal: lang === 'ar' ? 'الإجمالي' : 'Total',
+    checkout: lang === 'ar' ? 'المتابعة للدفع' : 'Continue to checkout',
+    close: lang === 'ar' ? 'إغلاق' : 'Close',
+    signInToCheckout: lang === 'ar' ? 'سجّل الدخول للمتابعة إلى الدفع.' : 'Sign in to continue to checkout.',
+    checkoutStartFailed: lang === 'ar' ? 'تعذر بدء الدفع.' : 'Could not start checkout.',
+    creatingCheckout: lang === 'ar' ? 'جارٍ تجهيز الدفع...' : 'Preparing checkout...',
+    paymentReturned: lang === 'ar'
+      ? 'تمت العودة من صفحة الدفع. سيتم تأكيد الطلب وتسليم الملفات بعد تحقق الدفع.'
+      : 'You returned from checkout. The order and downloads will be confirmed after payment verification.',
+    paymentFailed: lang === 'ar'
+      ? 'لم يكتمل الدفع. لم يتم تأكيد الطلب.'
+      : 'Checkout was not completed. The order has not been confirmed.',
+    paymentPending: lang === 'ar'
+      ? 'الدفع قيد المعالجة. سيتم تسليم الملفات بعد تأكيده.'
+      : 'Payment is processing. Downloads will be available after confirmation.',
   };
 
   const isAdmin = user?.is_admin === true;
   const loading = authLoading || tracksLoading;
+  const cartTotal = cart.reduce((total, track) => total + Number(track.price || 0), 0);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get('whop_order');
+    const status = params.get('status');
+    if (!orderId || !status) return;
+    setCheckoutNotice(status === 'succeeded' ? t.paymentReturned : ['failed', 'canceled'].includes(status) ? t.paymentFailed : t.paymentPending);
+  }, [lang]);
   useEffect(() => {
     let cancelled = false;
     api.get('/albums')
@@ -74,6 +107,37 @@ function AppContent() {
       cancelled = true;
     };
   }, []);
+  const addTrackToCart = (track) => {
+    if (!track.whop_plan_id) {
+      setDownloadError(t.unavailable);
+      return;
+    }
+    setDownloadError(null);
+    setCart((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
+    setCartOpen(true);
+  };
+
+  const beginCheckout = async () => {
+    if (!user) {
+      setCartOpen(false);
+      setAuthModal({ isOpen: true, mode: 'login' });
+      setDownloadError(t.signInToCheckout);
+      return;
+    }
+    setCartLoading(true);
+    setCheckoutError('');
+    try {
+      const response = await api.post('/api/v1/whop/orders', {
+        track_ids: cart.map((track) => track.id),
+      });
+      setCheckoutOrder(response.data);
+    } catch (error) {
+      setCheckoutError(getApiErrorMessage(error, t.checkoutStartFailed));
+    } finally {
+      setCartLoading(false);
+    }
+  };
+
   const renderTrackGrid = (tracksToRender, emptyMessage) => {
     if (tracksToRender.length === 0) {
       return (
@@ -92,22 +156,8 @@ function AppContent() {
               track={track}
               onPlay={handlePlayPreview}
               onDownload={handleDownloadTrack}
-              onBuyTrack={(selectedTrack) => {
-                if (!user) {
-                  setAuthModal({ isOpen: true, mode: 'login' });
-                  return;
-                }
-                if (!selectedTrack.shopier_product_url) {
-                  setDownloadError(t.shopierUnavailable);
-                  return;
-                }
-                setDownloadError(null);
-                window.open(
-                  selectedTrack.shopier_product_url,
-                  '_blank',
-                  'noopener,noreferrer',
-                );
-              }}
+              onBuyTrack={addTrackToCart}
+              inCart={cart.some((item) => item.id === track.id)}
             />
           );
         })}
@@ -185,6 +235,19 @@ function AppContent() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setCheckoutError('');
+                setCartOpen(true);
+              }}
+              className="relative inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#181821]/80 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-[#303438]"
+              aria-label={`${t.cart} (${cart.length})`}
+            >
+              <ShoppingCart size={18} />
+              <span className="hidden sm:inline">{t.cart}</span>
+              {cart.length > 0 && <span className="rounded-full bg-violet-600 px-2 py-0.5 text-xs text-white">{cart.length}</span>}
+            </button>
             <div className="flex items-center rounded-lg border border-white/10 bg-[#181821]/80 p-1 text-xs shadow-inner">
               <button
                 type="button"
@@ -247,6 +310,11 @@ function AppContent() {
         {downloadError && (
           <div className="mb-6 rounded-lg border border-red-500 bg-red-600/20 px-4 py-3 text-sm text-red-200">
             {downloadError}
+          </div>
+        )}
+        {checkoutNotice && (
+          <div className="mb-6 rounded-lg border border-emerald-700 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
+            {checkoutNotice}
           </div>
         )}
 
@@ -455,6 +523,77 @@ function AppContent() {
           </>
         )}
       </main>
+
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6" onClick={() => { setCartOpen(false); setCheckoutOrder(null); }}>
+          <section
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-[#1d2023] p-5 text-slate-100 shadow-2xl sm:p-7"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.cart}
+            dir={isRTL ? 'rtl' : 'ltr'}
+          >
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h2 className="text-xl font-bold">{checkoutOrder ? t.checkout : t.cart}</h2>
+              <button
+                type="button"
+                onClick={() => { setCartOpen(false); setCheckoutOrder(null); }}
+                className="rounded-lg p-2 text-slate-300 hover:bg-white/10 hover:text-white"
+                aria-label={t.close}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            {checkoutError && <p className="mb-4 rounded-lg border border-red-700 bg-red-950/50 p-3 text-sm text-red-200">{checkoutError}</p>}
+            {checkoutOrder ? (
+              <WhopCheckout
+                order={checkoutOrder}
+                returnUrl={`${window.location.origin}/?whop_order=${encodeURIComponent(checkoutOrder.order_id)}`}
+              />
+            ) : cart.length ? (
+              <>
+                <ul className="divide-y divide-white/10">
+                  {cart.map((track) => (
+                    <li key={track.id} className="flex items-center justify-between gap-4 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{track.title}</p>
+                        <p className="text-sm text-slate-400">{track.artist}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span className="font-semibold">${Number(track.price).toFixed(2)}</span>
+                        <button
+                          type="button"
+                          onClick={() => setCart((current) => current.filter((item) => item.id !== track.id))}
+                          className="rounded-lg p-2 text-slate-400 hover:bg-red-950 hover:text-red-200"
+                          aria-label={`${t.remove}: ${track.title}`}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-lg font-bold">
+                  <span>{t.cartTotal}</span>
+                  <span>${cartTotal.toFixed(2)} USD</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={cartLoading}
+                  onClick={beginCheckout}
+                  className="mt-5 w-full rounded-lg bg-violet-600 px-4 py-3 font-semibold text-white hover:bg-violet-700 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {cartLoading ? t.creatingCheckout : t.checkout}
+                </button>
+                {!user && <p className="mt-3 text-center text-sm text-slate-400">{t.signInToCheckout}</p>}
+              </>
+            ) : (
+              <p className="py-10 text-center text-slate-400">{t.emptyCart}</p>
+            )}
+          </section>
+        </div>
+      )}
 
       <footer className="border-t border-white/[0.06] bg-gradient-to-r from-[#191922] via-[#20202b] to-[#191922]">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:px-6 py-6 text-sm text-slate-400 md:flex-row md:items-center md:justify-between">
