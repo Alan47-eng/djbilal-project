@@ -405,7 +405,7 @@ function AppContent() {
             >
               <Menu size={20} />
             </button>
-            <div className="rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 p-2 shadow-lg shadow-violet-950/40 ring-1 ring-white/10">
+            <div className="rounded-xl bg-[#806441] p-2 ring-1 ring-white/10">
               <Music size={28} className="text-white" />
             </div>
             <button
@@ -482,7 +482,7 @@ function AppContent() {
                 </button>
                 <button
                   onClick={() => setAuthModal({ isOpen: true, mode: 'register' })}
-                   className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-3 py-2 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition-all duration-200 hover:from-violet-500 hover:to-purple-500 sm:px-4 sm:text-base"
+                   className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white transition-colors duration-200 hover:bg-violet-700 sm:px-4 sm:text-base"
                 >
                   <UserPlus size={18} />
                   <span className="hidden sm:inline">{t.signUp}</span>
@@ -590,7 +590,7 @@ function AppContent() {
         </div>
 
         {/* Tab Navigation */}
-        <nav className="mb-8 flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-gradient-to-r from-[#24232f] via-[#22222d] to-[#1d2029] p-1.5 shadow-lg shadow-black/10">
+        <nav className="mb-8 flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#222321] p-1.5">
           {[
              { id: 'albums', label: t.albums, icon: <Library size={15} /> },
              { id: 'free', label: t.free, icon: <Gift size={15} /> },
@@ -604,7 +604,7 @@ function AppContent() {
               }}
               className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 sm:px-4 py-2 text-sm font-semibold transition-all duration-200 ${
                 activeTab === tab.id
-                  ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-950/40 ring-1 ring-white/10'
+                  ? 'bg-violet-600 text-white ring-1 ring-white/10'
                   : 'text-[#b9b8c5] hover:bg-white/[0.06] hover:text-white'
               }`}
             >
@@ -678,7 +678,7 @@ function AppContent() {
                   <>
                     <div className="store-section-heading mb-7 px-6 py-6 sm:px-8 sm:py-7">
                       <p className="mb-2 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-violet-300">
-                        <span className="h-1.5 w-1.5 rounded-full bg-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.9)]" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
                         DJ Bilal Music
                       </p>
                       <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{t.albums}</h2>
@@ -714,7 +714,7 @@ function AppContent() {
                                     </div>
                                   </div>
                                 )}
-                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#17141f]/75 via-transparent to-white/[0.04]" />
+                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#171815]/75 via-transparent to-white/[0.04]" />
                                 <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/35 px-3 py-1 text-xs font-semibold text-white/90 shadow-lg backdrop-blur-md">
                                   <Music size={12} className="text-violet-200" />
                                   {albumTrackCount} {t.albumTracks}
@@ -904,7 +904,7 @@ function AppContent() {
         </div>
       )}
 
-      <footer className="border-t border-white/[0.06] bg-gradient-to-r from-[#191922] via-[#20202b] to-[#191922]">
+      <footer className="border-t border-white/[0.06] bg-[#191a19]">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:px-6 py-6 text-sm text-slate-400 md:flex-row md:items-center md:justify-between">
           <p>© {new Date().getFullYear()} DJ Bilal Music Store</p>
           <div className="flex flex-wrap items-center gap-4">
@@ -946,7 +946,7 @@ function AppContent() {
 
       {/* Player */}
       {currentTrack && (
-        <div className="fixed bottom-0 left-0 right-0 border-t border-violet-300/15 bg-gradient-to-r from-[#24222f]/95 via-[#242430]/95 to-[#1c202b]/95 shadow-[0_-16px_48px_rgba(8,7,18,0.38)] backdrop-blur-xl">
+        <div className="fixed bottom-0 left-0 right-0 border-t border-white/[0.08] bg-[#222321]/95 shadow-[0_-12px_32px_rgba(8,9,8,0.28)] backdrop-blur-xl">
           <AudioPlayer track={currentTrack} isPlaying={isPlaying} onPlayPause={setIsPlaying} />
         </div>
       )}

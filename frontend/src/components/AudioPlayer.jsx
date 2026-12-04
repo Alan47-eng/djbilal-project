@@ -88,7 +88,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-50 border-t border-violet-300/15 bg-gradient-to-r from-[#282535] via-[#252531] to-[#20232e] shadow-2xl shadow-black/30"
+      className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#222321] shadow-xl shadow-black/30"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {/* Progress Bar */}
@@ -96,7 +96,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
         onClick={handleProgressClick}
         className="h-1 cursor-pointer bg-slate-700 transition-all duration-200 hover:h-1.5"
         style={{
-          background: `linear-gradient(to right, #a855f7 0%, #a855f7 ${
+          background: `linear-gradient(to right, #9a7c53 0%, #9a7c53 ${
             duration ? (currentTime / duration) * 100 : 0
           }%, #475569 ${duration ? (currentTime / duration) * 100 : 0}%, #475569 100%)`,
         }}
@@ -115,7 +115,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
           {/* Play/Pause Button */}
           <button
             onClick={() => onPlayPause(!isPlaying)}
-            className="bg-purple-600 hover:bg-purple-700 text-white p-3 rounded-full transition-all duration-200 flex-shrink-0"
+            className="bg-violet-600 hover:bg-violet-700 text-white p-3 rounded-full transition-colors duration-200 flex-shrink-0"
           >
             {isPlaying ? (
               <Pause size={20} fill="currentColor" />
@@ -151,7 +151,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
                 setVolume(newVolume);
                 setIsMuted(newVolume === 0);
               }}
-              className="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-600"
+              className="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-violet-600"
             />
           </div>
         </div>

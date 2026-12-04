@@ -22,10 +22,10 @@ function escapeSvgText(value) {
 function buildCoverArt(track) {
   const seed = hashString(`${track.title}:${track.artist}`);
   const colors = [
-    ['#7c3aed', '#2563eb'],
-    ['#312e81', '#7c3aed'],
-    ['#1d4ed8', '#6d28d9'],
-    ['#4c1d95', '#2563eb'],
+    ['#74654f', '#3d4439'],
+    ['#6b5948', '#42463b'],
+    ['#65634e', '#393e3b'],
+    ['#795f49', '#47483d'],
   ];
   const [start, end] = colors[seed % colors.length];
   const title = track.title || 'Track';
@@ -70,22 +70,22 @@ const TrackCard = ({
   };
 
   return (
-    <div className="group cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#302d3e] via-[#242430] to-[#1d2029] shadow-[0_12px_30px_rgba(5,5,12,0.22),inset_0_1px_rgba(255,255,255,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-violet-400/40 hover:shadow-2xl hover:shadow-violet-950/20">
+    <div className="group cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#2b2c29] via-[#242522] to-[#1d1f1d] shadow-[0_10px_24px_rgba(5,6,5,0.2),inset_0_1px_rgba(255,255,255,0.025)] transition-all duration-300 hover:border-violet-400/40">
       {/* Track Cover / Placeholder */}
-      <div className="relative aspect-square overflow-hidden bg-[#252331]">
+      <div className="relative aspect-square overflow-hidden bg-[#252622]">
         <img
           src={resolveAssetUrl(track.cover_image_url) || buildCoverArt(track)}
           alt={`${track.title} cover`}
           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
           loading="lazy"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#17141f]/75 via-transparent to-white/[0.04]" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#171815]/75 via-transparent to-white/[0.04]" />
 
         {/* Overlay on hover */}
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-4">
           <button
             onClick={() => onPlay(track)}
-            className="rounded-full bg-violet-600 p-4 text-white transition-all duration-200 hover:scale-105 hover:bg-violet-700"
+            className="rounded-full bg-violet-600 p-4 text-white transition-colors duration-200 hover:bg-violet-700"
             title={t.playPreview}
           >
             <Play size={24} fill="currentColor" />
@@ -94,7 +94,7 @@ const TrackCard = ({
             <button
               type="button"
               onClick={() => onDownload(track)}
-              className="rounded-full bg-violet-600 p-4 text-white transition-all duration-200 hover:scale-105 hover:bg-violet-700"
+              className="rounded-full bg-violet-600 p-4 text-white transition-colors duration-200 hover:bg-violet-700"
               title={t.downloadTrack}
             >
               <Download size={24} />
@@ -104,7 +104,7 @@ const TrackCard = ({
               type="button"
               onClick={() => onBuyTrack(track)}
               disabled={!track.whop_plan_id || inCart}
-              className="rounded-full bg-violet-600 p-4 text-white transition-all duration-200 hover:scale-105 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-full bg-violet-600 p-4 text-white transition-colors duration-200 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
               title={!track.whop_plan_id ? t.unavailable : inCart ? t.inCart : t.addToCart}
               aria-label={t.addToCart}
             >
