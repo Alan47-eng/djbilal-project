@@ -90,9 +90,10 @@ async def whop_client(tmp_path):
 
 
 def _signature(secret: str, webhook_id: str, timestamp: str, body: bytes) -> str:
-    key = base64.b64decode(
-        secret.removeprefix("whsec_").removeprefix("ws_")
-    )
+    if secret.startswith("whsec_"):
+        key = base64.b64decode(secret.removeprefix("whsec_"))
+    else:
+        key = secret.encode("utf-8")
     signed_content = b".".join(
         (webhook_id.encode(), timestamp.encode(), body)
     )
@@ -101,8 +102,7 @@ def _signature(secret: str, webhook_id: str, timestamp: str, body: bytes) -> str
 
 
 def test_whop_signature_accepts_valid_and_rejects_stale_signatures():
-    raw_key = b"whop-webhook-test-key"
-    secret = "ws_" + base64.b64encode(raw_key).decode()
+    secret = "ws_whop-webhook-test-key"
     body = b'{"type":"payment.succeeded"}'
     timestamp = str(int(time.time()))
     signature = _signature(secret, "event-1", timestamp, body)
@@ -112,6 +112,24 @@ def test_whop_signature_accepts_valid_and_rejects_stale_signatures():
         secret, "event-1", "1", body, signature, now=1000
     )
     assert not verify_whop_signature(secret, "event-1", timestamp, body, "invalid")
+
+
+def test_whop_ws_secret_is_used_literally_including_prefix():
+    secret = "ws_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    body = b'{"type":"payment.succeeded"}'
+    timestamp = str(int(time.time()))
+    signature = _signature(secret, "event-ws-secret", timestamp, body)
+
+    assert verify_whop_signature(
+        secret, "event-ws-secret", timestamp, body, signature
+    )
+    assert not verify_whop_signature(
+        secret.removeprefix("ws_"),
+        "event-ws-secret",
+        timestamp,
+        body,
+        signature,
+    )
 
 
 def test_whop_signature_accepts_standard_secret_format_and_env_whitespace():

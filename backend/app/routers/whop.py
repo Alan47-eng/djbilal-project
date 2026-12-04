@@ -41,8 +41,11 @@ def _normalize_webhook_secret(secret: str) -> str:
 
 def _webhook_key(secret: str) -> bytes:
     normalized_secret = _normalize_webhook_secret(secret)
-    has_prefix = normalized_secret.startswith(("whsec_", "ws_"))
-    encoded_secret = normalized_secret.removeprefix("whsec_").removeprefix("ws_")
+    if normalized_secret.startswith("ws_"):
+        return normalized_secret.encode("utf-8")
+
+    has_prefix = normalized_secret.startswith("whsec_")
+    encoded_secret = normalized_secret.removeprefix("whsec_")
     padded_secret = encoded_secret + "=" * (-len(encoded_secret) % 4)
     try:
         return base64.b64decode(
