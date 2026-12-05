@@ -124,6 +124,7 @@ async def test_album_crud_and_track_album_unlink(client, test_db):
             "title": "Midnight",
             "artist": "DJ Bilal",
             "price": 1.99,
+            "whop_plan_id": "plan_midnight",
             "preview_url": "https://example.com/preview.mp3",
             "full_file_path": "https://example.com/full.mp3",
             "album_id": album["id"],
@@ -132,6 +133,19 @@ async def test_album_crud_and_track_album_unlink(client, test_db):
     assert track_response.status_code == 200
     track = track_response.json()
     assert track["album_id"] == album["id"]
+    duplicate_plan = await client.post(
+        "/tracks",
+        headers=headers,
+        json={
+            "title": "Another Track",
+            "artist": "DJ Bilal",
+            "price": 1.99,
+            "whop_plan_id": "plan_midnight",
+            "preview_url": "https://example.com/preview.mp3",
+            "full_file_path": "https://example.com/another-full.mp3",
+        },
+    )
+    assert duplicate_plan.status_code == 409
 
     updated = await client.put(
         f"/albums/{album['id']}",
@@ -676,6 +690,7 @@ class TestCreateTrackAuthentication:
                 "title": "Authorized Track",
                 "artist": "Test Artist",
                 "price": 9.99,
+                "whop_plan_id": "plan_admin_track",
                 "preview_url": "https://example.com/preview.mp3",
                 "full_file_path": "/server/music/track.mp3"
             },
@@ -982,6 +997,7 @@ class TestFreeDownloads:
                 "artist": "Artist",
                 "category": "remix",
                 "price": "9.99",
+                "whop_plan_id": "plan_buffered_track",
                 "is_free": "false",
             },
             files={
@@ -993,6 +1009,7 @@ class TestFreeDownloads:
 
         assert response.status_code == 200
         assert response.json()["title"] == "Buffered Track"
+        assert response.json()["whop_plan_id"] == "plan_buffered_track"
         assert [(folder, content) for folder, content, _ in stored_files] == [
             ("tracks", b"full audio"),
             ("previews", b"preview audio"),

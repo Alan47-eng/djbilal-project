@@ -75,6 +75,7 @@ async def upload_track(
     category: str = Form(...),
     price: float | None = Form(None),
     album_id: int | None = Form(None),
+    whop_plan_id: str | None = Form(None),
     is_free: bool = Form(False),
     free_download_url: str | None = Form(None),
     track_file: UploadFile = File(...),
@@ -85,6 +86,11 @@ async def upload_track(
     track_service: TrackService = Depends(get_track_service),
 ) -> Track:
     require_admin(current_user)
+    if not is_free and not (whop_plan_id and whop_plan_id.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Whop plan ID is required for paid tracks",
+        )
     validate_upload_file(
         track_file, AUDIO_EXTENSIONS, MAX_TRACK_UPLOAD_BYTES, "Track file"
     )
@@ -141,6 +147,7 @@ async def upload_track(
             category=category,
             price=price,
             album_id=album_id,
+            whop_plan_id=whop_plan_id,
             is_free=is_free,
             free_download_url=free_download_url,
             track_file=track_content,

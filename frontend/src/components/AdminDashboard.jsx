@@ -20,6 +20,7 @@ const initialTrackForm = {
   artist: '',
   category: 'edit',
   price: '',
+  whop_plan_id: '',
   album_id: '',
   is_free: false,
   track_file: null,
@@ -52,7 +53,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     settingsDescription: 'تتم إدارة إعدادات البريد الإلكتروني والتخزين من متغيرات بيئة الخادم لأسباب أمنية، ولا تظهر هنا.',
     invalidPrice: 'يجب أن يكون سعر المقطع رقمًا صالحًا أكبر من صفر.',
     requiredTrackFiles: 'ملف المقطع وملف المعاينة مطلوبان.',
-    paidTrackFields: 'السعر مطلوب للمقاطع المدفوعة.',
+    paidTrackFields: 'السعر ومعرّف خطة Whop مطلوبان للمقاطع المدفوعة.',
+    paidPlanRequired: 'أدخل معرّف خطة Whop مثل plan_... للمقطع المدفوع.',
     deleteAlbumConfirm: (title) => `هل تريد حذف الألبوم "${title}"؟ ستبقى المقاطع كإصدارات منفردة.`,
     deleteTrackConfirm: (title) => `هل تريد حذف المقطع "${title}"؟`,
     roleAdmin: 'تمت ترقية المستخدم إلى مسؤول.', roleUser: 'تمت إزالة صلاحية المسؤول.',
@@ -83,7 +85,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     settingsDescription: 'Email and storage settings are managed through server environment variables for security and are not displayed here.',
     invalidPrice: 'Track price must be a valid number greater than zero.',
     requiredTrackFiles: 'Track and preview files are required.',
-    paidTrackFields: 'Paid tracks require a price.',
+    paidTrackFields: 'Paid tracks require a price and Whop plan ID.',
+    paidPlanRequired: 'Enter the Whop plan ID (plan_...) for this paid track.',
     deleteAlbumConfirm: (title) => `Delete album "${title}"? Its tracks will remain as singles.`,
     deleteTrackConfirm: (title) => `Delete track "${title}"?`,
     roleAdmin: 'User promoted to admin.', roleUser: 'Admin role removed.',
@@ -271,6 +274,11 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       setNotice('');
       return;
     }
+    if (!track.is_free && !draft.whop_plan_id.trim()) {
+      setError(t.paidPlanRequired);
+      setNotice('');
+      return;
+    }
     setSavingKey(`track-${track.id}`);
     setError('');
     setNotice('');
@@ -315,6 +323,10 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       setError(t.paidTrackFields);
       return;
     }
+    if (!trackForm.is_free && !trackForm.whop_plan_id.trim()) {
+      setError(t.paidPlanRequired);
+      return;
+    }
     setSavingKey('new-track');
     setError('');
     setNotice('');
@@ -325,6 +337,9 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       data.append('category', trackForm.category);
       data.append('price', trackForm.is_free ? '0' : trackForm.price);
       data.append('is_free', String(trackForm.is_free));
+      if (!trackForm.is_free) {
+        data.append('whop_plan_id', trackForm.whop_plan_id.trim());
+      }
       if (trackForm.album_id) data.append('album_id', trackForm.album_id);
       data.append('track_file', trackForm.track_file);
       data.append('preview_file', trackForm.preview_file);
@@ -505,6 +520,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                         </select>
                       </label>
                       <label className="text-xs font-semibold text-slate-400">{t.price}<input type="number" step="0.01" min="0" required={!trackForm.is_free} disabled={trackForm.is_free} className={`${fieldClass} mt-2`} value={trackForm.is_free ? '0' : trackForm.price} onChange={(event) => setTrackForm({ ...trackForm, price: event.target.value })} /></label>
+                      {!trackForm.is_free && <label className="text-xs font-semibold text-slate-400">{t.whopPlanId}<input type="text" required maxLength={255} placeholder="plan_..." className={`${fieldClass} mt-2`} value={trackForm.whop_plan_id} onChange={(event) => setTrackForm({ ...trackForm, whop_plan_id: event.target.value })} /><span className="mt-1 block font-normal leading-5 text-slate-500">{t.whopPlanHint}</span></label>}
                       <label className="flex items-center gap-2 self-end rounded-lg border border-slate-700 p-3 text-sm text-slate-300"><input type="checkbox" checked={trackForm.is_free} onChange={(event) => {
                         const isFree = event.target.checked;
                         setTrackForm({

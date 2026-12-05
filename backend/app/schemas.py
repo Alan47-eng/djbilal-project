@@ -140,6 +140,7 @@ class TrackCreate(DTO):
     price: float
     cover_image_url: str | None = None
     album_id: int | None = None
+    whop_plan_id: str | None = Field(default=None, max_length=255)
     preview_url: str
     full_file_path: str
     is_free: bool = False
@@ -183,6 +184,18 @@ class TrackCreate(DTO):
             raise ValueError("album_id must be a positive integer")
         return value
 
+    @field_validator("whop_plan_id", mode="before")
+    @classmethod
+    def normalize_whop_plan_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            return None
+        if not normalized.startswith("plan_"):
+            raise ValueError("Whop plan ID must start with plan_")
+        return normalized
+
     @model_validator(mode='after')
     def validate_category_by_type(self) -> "TrackCreate":
         if self.is_free and self.category == "edit":
@@ -212,7 +225,7 @@ class TrackUpdate(DTO):
     is_free: bool | None = None
     free_download_url: str | None = None
     category: str | None = None
-    whop_plan_id: str | None = None
+    whop_plan_id: str | None = Field(default=None, max_length=255)
 
     @field_validator('title', 'artist')
     @classmethod
@@ -250,6 +263,18 @@ class TrackUpdate(DTO):
         if value is not None and value <= 0:
             raise ValueError("album_id must be a positive integer")
         return value
+
+    @field_validator("whop_plan_id", mode="before")
+    @classmethod
+    def normalize_whop_plan_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            return None
+        if not normalized.startswith("plan_"):
+            raise ValueError("Whop plan ID must start with plan_")
+        return normalized
 
     @field_validator('cover_image_url', 'preview_url', 'free_download_url')
     @classmethod

@@ -1,8 +1,10 @@
 import pytest
 from datetime import datetime
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.schemas import TrackCreate, TrackResponse, TrackUpdate, calculate_discounted_price
+from app.services import TrackService
 
 
 class TestTrackCreate:
@@ -22,6 +24,29 @@ class TestTrackCreate:
         assert track.price == 9.99
         assert track.preview_url == "https://example.com/preview.mp3"
         assert track.full_file_path == "/server/music/track.mp3"
+        assert track.whop_plan_id is None
+
+    def test_whop_plan_id_is_trimmed_and_must_be_a_plan_id(self):
+        track = TrackCreate(
+            title="Paid Song",
+            artist="Artist",
+            price=9.99,
+            whop_plan_id=" plan_paid_song ",
+            preview_url="https://example.com/preview.mp3",
+            full_file_path="/server/music/track.mp3",
+        )
+        assert track.whop_plan_id == "plan_paid_song"
+
+        with pytest.raises(ValidationError, match="Whop plan ID must start with plan_"):
+            TrackCreate(
+                title="Paid Song",
+                artist="Artist",
+                price=9.99,
+                whop_plan_id="paid-song",
+                preview_url="https://example.com/preview.mp3",
+                full_file_path="/server/music/track.mp3",
+            )
+
 
     def test_track_with_whitespace_trim(self):
         """Test that title and artist are trimmed of whitespace"""
@@ -389,3 +414,30 @@ class TestEdgeCases:
                 preview_url="",  # Empty
                 full_file_path=""  # Empty
             )
+
+
+@pytest.mark.asyncio
+async def test_paid_track_upload_requires_whop_plan_before_storing_files():
+    service = TrackService(storage_service=None)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.upload_track(
+            session=None,
+            title="Paid Song",
+            artist="Artist",
+            category="edit",
+            price=9.99,
+            album_id=None,
+            whop_plan_id=None,
+            is_free=False,
+            free_download_url=None,
+            track_file=b"audio",
+            track_filename="track.mp3",
+            preview_file=b"preview",
+            preview_filename="preview.mp3",
+            cover_file=None,
+            cover_filename=None,
+        )
+
+    assert exc_info.value.status_code == 422
+    assert exc_info.value.detail == "Whop plan ID is required for paid tracks"

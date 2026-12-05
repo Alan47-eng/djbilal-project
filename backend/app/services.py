@@ -166,6 +166,20 @@ class TrackService:
         self, session: AsyncSession, track_data: schemas.TrackCreate
     ) -> Track:
         """Create new track."""
+        if not track_data.is_free and not track_data.whop_plan_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Whop plan ID is required for paid tracks",
+            )
+        if track_data.whop_plan_id:
+            existing_plan_track_id = await session.scalar(
+                select(Track.id).where(Track.whop_plan_id == track_data.whop_plan_id)
+            )
+            if existing_plan_track_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This Whop plan ID is already assigned to another track",
+                )
         if (
             track_data.album_id is not None
             and await session.get(Album, track_data.album_id) is None
@@ -181,6 +195,7 @@ class TrackService:
             price=track_data.price,
             cover_image_url=track_data.cover_image_url,
             album_id=track_data.album_id,
+            whop_plan_id=track_data.whop_plan_id,
             preview_url=track_data.preview_url,
             full_file_path=track_data.full_file_path,
             is_free=track_data.is_free,
@@ -231,6 +246,27 @@ class TrackService:
         effective_category = updated_category if isinstance(updated_category, str) else track.category
         updated_price = update_values.get("price", track.price)
         effective_price = updated_price if isinstance(updated_price, (int, float)) else track.price
+
+        effective_whop_plan_id = update_values.get(
+            "whop_plan_id", track.whop_plan_id
+        )
+        if not effective_is_free and not effective_whop_plan_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Whop plan ID is required for paid tracks",
+            )
+        if effective_whop_plan_id:
+            existing_plan_track_id = await session.scalar(
+                select(Track.id).where(
+                    Track.whop_plan_id == effective_whop_plan_id,
+                    Track.id != track_id,
+                )
+            )
+            if existing_plan_track_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This Whop plan ID is already assigned to another track",
+                )
 
         if effective_is_free and effective_category == "edit":
             effective_category = "remix"
@@ -294,6 +330,7 @@ class TrackService:
         category: str,
         price: float | None,
         album_id: int | None,
+        whop_plan_id: str | None,
         is_free: bool,
         free_download_url: str | None,
         track_file: bytes,
@@ -309,6 +346,11 @@ class TrackService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Price is required for paid tracks",
             )
+        if not is_free and not whop_plan_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Whop plan ID is required for paid tracks",
+            )
 
         normalized_price = 0.0 if is_free and price is None else (price or 0.0)
         try:
@@ -317,6 +359,7 @@ class TrackService:
                 artist=artist.strip(),
                 price=normalized_price,
                 album_id=album_id,
+                whop_plan_id=whop_plan_id,
                 preview_url="/media/previews/pending.mp3",
                 full_file_path="/media/tracks/pending.mp3",
                 is_free=is_free,
