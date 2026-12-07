@@ -165,7 +165,11 @@ const FreeTracksList = ({ tracks, onPlay }) => {
                       {genre}
                     </span>
                   ))}
-                  {track.tempo && <span className="text-[10px] font-semibold text-[#e2a18e]">{track.tempo} BPM</span>}
+                  {track.tempo && (
+                    <span className="text-[10px] font-semibold text-[#e2a18e]">
+                      {lang === 'ar' ? `الإيقاع ${track.tempo}` : `Tempo ${track.tempo}`}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

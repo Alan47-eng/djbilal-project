@@ -150,7 +150,7 @@ const TrackCard = ({
             ))}
             {track.tempo && (
               <span className="rounded-full border border-[#c8644b]/25 bg-[#c8644b]/10 px-2 py-1 text-[10px] font-semibold text-[#e2a18e]">
-                {track.tempo} BPM
+                {lang === 'ar' ? `الإيقاع ${track.tempo}` : `Tempo ${track.tempo}`}
               </span>
             )}
           </div>

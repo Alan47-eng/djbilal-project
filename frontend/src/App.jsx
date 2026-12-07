@@ -58,6 +58,7 @@ function AppContent() {
   const [cartSyncError, setCartSyncError] = useState('');
   const cartRef = useRef(cart);
   const cartUpdateQueue = useRef(Promise.resolve());
+  const searchInputRef = useRef(null);
   const [purchasedTracks, setPurchasedTracks] = useState([]);
   const [purchasesLoading, setPurchasesLoading] = useState(false);
   const [purchasesError, setPurchasesError] = useState('');
@@ -76,6 +77,7 @@ function AppContent() {
     free: lang === 'ar' ? 'مجاني' : 'Free',
     signIn: lang === 'ar' ? 'تسجيل الدخول' : 'Sign In',
     signUp: lang === 'ar' ? 'إنشاء حساب' : 'Sign Up',
+    searchButton: lang === 'ar' ? 'بحث عن المقاطع' : 'Search tracks',
     logout: lang === 'ar' ? 'تسجيل الخروج' : 'Logout',
     openAdmin: lang === 'ar' ? 'فتح لوحة الإدارة' : 'Open Admin Panel',
     aboutMe: lang === 'ar' ? 'من أنا' : 'About Me',
@@ -479,6 +481,23 @@ function AppContent() {
             <button
               type="button"
               onClick={() => {
+                setSelectedAlbumId(null);
+                setActiveTab('albums');
+                window.requestAnimationFrame(() => {
+                  searchInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  searchInputRef.current?.focus({ preventScroll: true });
+                });
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#181821]/80 p-2 text-sm font-semibold text-slate-200 hover:bg-[#303438] sm:px-3"
+              aria-label={t.searchButton}
+              title={t.searchButton}
+            >
+              <Search size={18} />
+              <span className="hidden sm:inline">{t.searchButton}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 setCheckoutError('');
                 setCartOpen(true);
               }}
@@ -667,6 +686,71 @@ function AppContent() {
           ))}
         </nav>
 
+        {activeTab !== 'about' && (
+          <section className="mb-7 rounded-2xl border border-white/[0.08] bg-[#1c1e1c] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.16)] sm:p-5">
+            <label className="relative block">
+              <Search
+                size={18}
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-500 ${isRTL ? 'right-4' : 'left-4'}`}
+              />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={trackSearchQuery}
+                onChange={(event) => {
+                  setTrackSearchQuery(event.target.value);
+                  setSelectedAlbumId(null);
+                  setActiveTab('albums');
+                }}
+                placeholder={t.searchTracks}
+                aria-label={t.searchTracks}
+                className={`w-full rounded-xl border border-white/10 bg-[#111311] py-3 text-sm text-white placeholder:text-slate-500 focus:border-[#c8644b]/70 focus:outline-none focus:ring-2 focus:ring-[#c8644b]/20 ${isRTL ? 'pr-11 pl-11 text-right' : 'pl-11 pr-11'}`}
+              />
+              {trackSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setTrackSearchQuery('')}
+                  aria-label={t.clearFilters}
+                  className={`absolute top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white ${isRTL ? 'left-3' : 'right-3'}`}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </label>
+            {availableGenres.length > 0 && (
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{t.browseGenres}</p>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {availableGenres.map((genre) => (
+                    <button
+                      key={genre}
+                      type="button"
+                      aria-pressed={selectedGenre === genre}
+                      aria-label={`${t.searchByGenre}: ${genre} (${genreCounts[genre]})`}
+                      onClick={() => {
+                        setSelectedGenre((current) => current === genre ? '' : genre);
+                        setSelectedAlbumId(null);
+                        setActiveTab('albums');
+                      }}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b] ${
+                        selectedGenre === genre
+                          ? 'border-[#c8644b]/60 bg-[#c8644b]/15 text-[#f0b09d]'
+                          : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      {genre}
+                      <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] text-slate-400">
+                        {genreCounts[genre]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
         {loading ? (
           <div className="flex justify-center items-center h-96">
             <div className="animate-spin">
@@ -724,7 +808,9 @@ function AppContent() {
                           )}
                         </div>
                       </div>
-                      {renderTrackGrid(albumTracks, t.noAlbumTracks)}
+                      {hasTrackFilters
+                        ? renderTrackGrid(filteredTracks, t.noTrackResults)
+                        : renderTrackGrid(albumTracks, t.noAlbumTracks)}
                     </>
                   );
                 })() : (
@@ -737,59 +823,6 @@ function AppContent() {
                       <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{t.albums}</h2>
                       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300/80 sm:text-base">{t.albumsDesc}</p>
                     </div>
-                    <section className="mb-7 rounded-2xl border border-white/[0.08] bg-[#1c1e1c] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.16)] sm:p-5">
-                      <label className="relative block">
-                        <Search
-                          size={18}
-                          aria-hidden="true"
-                          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-500 ${isRTL ? 'right-4' : 'left-4'}`}
-                        />
-                        <input
-                          type="search"
-                          value={trackSearchQuery}
-                          onChange={(event) => setTrackSearchQuery(event.target.value)}
-                          placeholder={t.searchTracks}
-                          aria-label={t.searchTracks}
-                          className={`w-full rounded-xl border border-white/10 bg-[#111311] py-3 text-sm text-white placeholder:text-slate-500 focus:border-[#c8644b]/70 focus:outline-none focus:ring-2 focus:ring-[#c8644b]/20 ${isRTL ? 'pr-11 pl-11 text-right' : 'pl-11 pr-11'}`}
-                        />
-                        {trackSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setTrackSearchQuery('')}
-                            aria-label={t.clearFilters}
-                            className={`absolute top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white ${isRTL ? 'left-3' : 'right-3'}`}
-                          >
-                            <X size={16} />
-                          </button>
-                        )}
-                      </label>
-                      {availableGenres.length > 0 && (
-                        <div className="mt-4">
-                          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{t.browseGenres}</p>
-                          <div className="flex gap-2 overflow-x-auto pb-1">
-                            {availableGenres.map((genre) => (
-                              <button
-                                key={genre}
-                                type="button"
-                                aria-pressed={selectedGenre === genre}
-                                aria-label={`${t.searchByGenre}: ${genre} (${genreCounts[genre]})`}
-                                onClick={() => setSelectedGenre((current) => current === genre ? '' : genre)}
-                                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b] ${
-                                  selectedGenre === genre
-                                    ? 'border-[#c8644b]/60 bg-[#c8644b]/15 text-[#f0b09d]'
-                                    : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]'
-                                }`}
-                              >
-                                {genre}
-                                <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] text-slate-400">
-                                  {genreCounts[genre]}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </section>
                     {hasTrackFilters ? (
                       <section aria-live="polite">
                         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
