@@ -77,7 +77,7 @@ function AppContent() {
     free: lang === 'ar' ? 'مجاني' : 'Free',
     signIn: lang === 'ar' ? 'تسجيل الدخول' : 'Sign In',
     signUp: lang === 'ar' ? 'إنشاء حساب' : 'Sign Up',
-    searchButton: lang === 'ar' ? 'بحث عن المقاطع' : 'Search tracks',
+    searchButton: lang === 'ar' ? 'بحث' : 'Search',
     logout: lang === 'ar' ? 'تسجيل الخروج' : 'Logout',
     openAdmin: lang === 'ar' ? 'فتح لوحة الإدارة' : 'Open Admin Panel',
     aboutMe: lang === 'ar' ? 'من أنا' : 'About Me',

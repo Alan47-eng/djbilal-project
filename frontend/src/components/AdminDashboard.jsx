@@ -58,6 +58,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     name: 'الاسم', role: 'الدور', action: 'الإجراء', admin: 'مسؤول', user: 'مستخدم', saving: 'جارٍ الحفظ...',
     demote: 'إزالة صلاحية المسؤول', promote: 'ترقية إلى مسؤول', noUsers: 'لم يتم العثور على مستخدمين.',
     albumTitle: 'عنوان الألبوم', coverUrl: 'رابط الغلاف', coverFile: 'تحميل صورة الغلاف',
+    coverImageLimit: 'الحد الأقصى لحجم صورة الغلاف 25 ميغابايت (PNG أو JPG أو WEBP).',
     releaseDate: 'تاريخ الإصدار', creating: 'جارٍ الإنشاء...', createAlbum: 'إنشاء ألبوم', save: 'حفظ',
     albumCover: 'غلاف الألبوم', noAlbums: 'لا توجد ألبومات بعد.', trackName: 'اسم المقطع', artist: 'الفنان',
     selectAlbum: 'اختر ألبومًا', single: 'منفرد', price: 'السعر', freeCheckbox: 'مجاني',
@@ -92,6 +93,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     action: 'Action', admin: 'Admin', user: 'User', saving: 'Saving...', demote: 'Remove admin role',
     promote: 'Promote to admin', noUsers: 'No users found.', albumTitle: 'Album title',
     coverUrl: 'Cover image URL', coverFile: 'Upload cover image', releaseDate: 'Release date',
+    coverImageLimit: 'Cover images can be up to 25 MB (PNG, JPG, or WEBP).',
     creating: 'Creating...', createAlbum: 'Create album', save: 'Save', albumCover: 'Album cover',
     noAlbums: 'No albums yet.', trackName: 'Track title', artist: 'Artist', selectAlbum: 'Select album',
     single: 'Single', price: 'Price', freeCheckbox: 'Free',
@@ -514,7 +516,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                     <form onSubmit={createAlbum} className="grid gap-3 rounded-xl border border-[#41423c] bg-[#252622] p-4 md:grid-cols-[1.2fr_1.5fr_1fr_auto] md:items-end">
                       <label className="text-xs font-semibold text-slate-400">{t.albumTitle}<input className={`${fieldClass} mt-2`} required value={newAlbum.title} onChange={(event) => setNewAlbum({ ...newAlbum, title: event.target.value })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.coverUrl}<input type="url" className={`${fieldClass} mt-2`} value={newAlbum.cover_image_url} onChange={(event) => setNewAlbum({ ...newAlbum, cover_image_url: event.target.value })} /></label>
-                      <label className="text-xs font-semibold text-slate-400">{t.coverFile}<input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 block w-full text-sm" onChange={(event) => setNewAlbum({ ...newAlbum, cover_file: event.target.files?.[0] || null })} /></label>
+                      <label className="text-xs font-semibold text-slate-400">{t.coverFile}<input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 block w-full text-sm" onChange={(event) => setNewAlbum({ ...newAlbum, cover_file: event.target.files?.[0] || null })} /><span className="mt-1 block font-normal leading-5 text-slate-500">{t.coverImageLimit}</span></label>
                       <label className="text-xs font-semibold text-slate-400">{t.releaseDate}<input type="date" className={`${fieldClass} mt-2`} value={newAlbum.release_date} onChange={(event) => setNewAlbum({ ...newAlbum, release_date: event.target.value })} /></label>
                       <button disabled={savingKey === 'new-album'} className={`${buttonClass} bg-violet-600 text-white hover:bg-violet-700`}>{savingKey === 'new-album' ? t.creating : t.createAlbum}</button>
                     </form>
@@ -570,7 +572,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                       }} />{t.freeCheckbox}</label>
                       <label className="text-xs font-semibold text-slate-400">{t.trackFile}<input type="file" accept="audio/*" required className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, track_file: event.target.files?.[0] || null })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.previewFile}<input type="file" accept="audio/*" required className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, preview_file: event.target.files?.[0] || null })} /></label>
-                      <label className="text-xs font-semibold text-slate-400">{t.albumCover}<input type="file" accept="image/*" className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, cover_file: event.target.files?.[0] || null })} /></label>
+                      <label className="text-xs font-semibold text-slate-400">{t.albumCover}<input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, cover_file: event.target.files?.[0] || null })} /><span className="mt-1 block font-normal leading-5 text-slate-500">{t.coverImageLimit}</span></label>
                       <label className="text-xs font-semibold text-slate-400">{t.tempo}
                         <input type="number" min="30" max="300" step="1" inputMode="numeric" placeholder="120" className={`${fieldClass} mt-2`} value={trackForm.tempo} onChange={(event) => setTrackForm({ ...trackForm, tempo: event.target.value })} />
                         <span className="mt-1 block font-normal leading-5 text-slate-500">{t.tempoHint}</span>
