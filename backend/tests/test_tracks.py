@@ -47,6 +47,37 @@ class TestTrackCreate:
                 full_file_path="/server/music/track.mp3",
             )
 
+    def test_genres_are_canonicalized_and_duplicates_removed(self):
+        track = TrackCreate(
+            title="Genre Test",
+            artist="Artist",
+            price=9.99,
+            whop_plan_id="plan_genre_test",
+            preview_url="https://example.com/preview.mp3",
+            full_file_path="/server/music/track.mp3",
+            genres=[" arabic house ", "ARABIC HOUSE", "Warm up"],
+            tempo=128,
+        )
+
+        assert track.genres == ["Arabic House", "Warm Up"]
+        assert track.tempo == 128
+
+    def test_unknown_genre_and_out_of_range_tempo_are_rejected(self):
+        track_data = {
+            "title": "Invalid Metadata",
+            "artist": "Artist",
+            "price": 9.99,
+            "whop_plan_id": "plan_invalid_metadata",
+            "preview_url": "https://example.com/preview.mp3",
+            "full_file_path": "/server/music/track.mp3",
+        }
+
+        with pytest.raises(ValidationError, match="Genre must be one of"):
+            TrackCreate(**track_data, genres=["Not A Genre"])
+
+        with pytest.raises(ValidationError):
+            TrackCreate(**track_data, tempo=301)
+
 
     def test_track_with_whitespace_trim(self):
         """Test that title and artist are trimmed of whitespace"""
@@ -257,7 +288,16 @@ class TestTrackResponse:
 
 
 class TestTrackUpdate:
-    """Test suite for TrackUpdate schema"""
+    """Test suite for TrackUpdate schema validation."""
+
+    def test_track_update_accepts_genres_and_can_clear_them(self):
+        update = TrackUpdate(genres=["Dabke Remix", "English But Oriental"], tempo=132)
+        clear = TrackUpdate(genres=[], tempo=None)
+
+        assert update.genres == ["Dabke Remix", "English But Oriental"]
+        assert update.tempo == 132
+        assert clear.genres == []
+        assert clear.tempo is None
 
     def test_track_update_accepts_price_only(self):
         track = TrackUpdate(price=12.5)

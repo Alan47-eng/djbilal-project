@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info, ShoppingCart, X, Trash2 } from 'lucide-react';
+import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info, ShoppingCart, X, Trash2, Search } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TrackProvider, useTracks } from './context/TrackContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
@@ -46,6 +46,8 @@ function AppContent() {
   const [albums, setAlbums] = useState([]);
   const [albumsError, setAlbumsError] = useState('');
   const [selectedAlbumId, setSelectedAlbumId] = useState(null);
+  const [trackSearchQuery, setTrackSearchQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState('');
   const [downloadError, setDownloadError] = useState(null);
   const [cart, setCart] = useState(loadSavedCart);
   const [cartOpen, setCartOpen] = useState(false);
@@ -87,6 +89,14 @@ function AppContent() {
     noAlbums: lang === 'ar' ? 'لا توجد ألبومات بعد.' : 'No albums available yet.',
     noAlbumTracks: lang === 'ar' ? 'لا توجد مقاطع في هذا الألبوم بعد.' : 'This album has no tracks yet.',
     albumsLoadFailed: lang === 'ar' ? 'تعذر تحميل الألبومات.' : 'Could not load albums.',
+    searchTracks: lang === 'ar' ? 'ابحث عن مقطع أو فنان أو نوع موسيقي' : 'Search tracks, artists, or genres',
+    browseGenres: lang === 'ar' ? 'تصفح حسب النوع الموسيقي' : 'Browse by genre',
+    clearFilters: lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters',
+    trackResults: lang === 'ar' ? 'نتائج المقاطع' : 'Track results',
+    tracksFound: lang === 'ar' ? 'مقاطع' : 'tracks',
+    noTrackResults: lang === 'ar' ? 'لم يتم العثور على مقاطع تطابق بحثك.' : 'No tracks match your search.',
+    searchByGenre: lang === 'ar' ? 'عرض المقاطع حسب النوع' : 'View tracks in this genre',
+    allTracks: lang === 'ar' ? 'كل المقاطع' : 'All tracks',
     previewMissing: lang === 'ar' ? 'ملف المعاينة غير متوفر لهذا التراك.' : 'Preview file is missing for this track.',
     fileMissing: lang === 'ar' ? 'الملف غير موجود. يرجى إعادة رفع التراك.' : 'File not found. Please upload the track again.',
     downloadFailed: lang === 'ar' ? 'فشل التنزيل.' : 'Download failed.',
@@ -129,11 +139,41 @@ function AppContent() {
     purchasesLoadFailed: lang === 'ar' ? 'تعذر تحميل مشترياتك.' : 'Could not load your purchases.',
     cartSyncFailed: lang === 'ar' ? 'تعذر مزامنة السلة مع حسابك. ستبقى محفوظة على هذا الجهاز.' : 'Could not sync your cart with your account. It is still saved on this device.',
     cartStorageFailed: lang === 'ar' ? 'تعذر حفظ السلة على هذا الجهاز.' : 'Could not save your cart on this device.',
+    promoStrip: lang === 'ar'
+      ? 'عرض تجريبي • عرض ترويجي 10% • تفاصيل الحملة قريبًا'
+      : 'PROMO PREVIEW • 10% PROMO • CAMPAIGN DETAILS COMING SOON',
   };
 
   const isAdmin = user?.is_admin === true;
   const loading = authLoading || tracksLoading;
   const cartTotal = cart.reduce((total, track) => total + Number(track.price || 0), 0);
+  const normalizedTrackSearch = trackSearchQuery
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase()
+    .trim();
+  const availableGenres = [...new Set(
+    tracks.flatMap((track) => Array.isArray(track.genres) ? track.genres : [])
+  )].sort((first, second) => first.localeCompare(second));
+  const filteredTracks = tracks.filter((track) => {
+    const genres = Array.isArray(track.genres) ? track.genres : [];
+    if (selectedGenre && !genres.includes(selectedGenre)) return false;
+    if (!normalizedTrackSearch) return true;
+    const searchableText = [track.title, track.artist, ...genres]
+      .filter(Boolean)
+      .join(' ')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase();
+    return searchableText.includes(normalizedTrackSearch);
+  });
+  const hasTrackFilters = Boolean(normalizedTrackSearch || selectedGenre);
+  const genreCounts = tracks.reduce((counts, track) => {
+    (Array.isArray(track.genres) ? track.genres : []).forEach((genre) => {
+      counts[genre] = (counts[genre] || 0) + 1;
+    });
+    return counts;
+  }, {});
   cartRef.current = cart;
   useEffect(() => {
     try {
@@ -346,6 +386,13 @@ function AppContent() {
               onDownload={handleDownloadTrack}
               onBuyTrack={addTrackToCart}
               inCart={cart.some((item) => item.id === track.id)}
+              onGenreSelect={(genre) => {
+                setSelectedAlbumId(null);
+                setTrackSearchQuery('');
+                setSelectedGenre(genre);
+                setActiveTab('albums');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             />
           );
         })}
@@ -393,6 +440,12 @@ function AppContent() {
 
   return (
     <div className={`store-shell text-[#f3f0e9] ${isRTL ? 'text-right' : ''}`}>
+      <div className="promo-strip" role="status" aria-label={t.promoStrip}>
+        <div className="promo-strip__track">
+          <span>{t.promoStrip}</span>
+          <span aria-hidden="true">{t.promoStrip}</span>
+        </div>
+      </div>
       {/* Header */}
       <header className="store-header sticky top-0 z-40 border-b border-violet-300/10 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
@@ -684,7 +737,82 @@ function AppContent() {
                       <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{t.albums}</h2>
                       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300/80 sm:text-base">{t.albumsDesc}</p>
                     </div>
-                    {albumsError ? (
+                    <section className="mb-7 rounded-2xl border border-white/[0.08] bg-[#1c1e1c] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.16)] sm:p-5">
+                      <label className="relative block">
+                        <Search
+                          size={18}
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-500 ${isRTL ? 'right-4' : 'left-4'}`}
+                        />
+                        <input
+                          type="search"
+                          value={trackSearchQuery}
+                          onChange={(event) => setTrackSearchQuery(event.target.value)}
+                          placeholder={t.searchTracks}
+                          aria-label={t.searchTracks}
+                          className={`w-full rounded-xl border border-white/10 bg-[#111311] py-3 text-sm text-white placeholder:text-slate-500 focus:border-[#c8644b]/70 focus:outline-none focus:ring-2 focus:ring-[#c8644b]/20 ${isRTL ? 'pr-11 pl-11 text-right' : 'pl-11 pr-11'}`}
+                        />
+                        {trackSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setTrackSearchQuery('')}
+                            aria-label={t.clearFilters}
+                            className={`absolute top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white ${isRTL ? 'left-3' : 'right-3'}`}
+                          >
+                            <X size={16} />
+                          </button>
+                        )}
+                      </label>
+                      {availableGenres.length > 0 && (
+                        <div className="mt-4">
+                          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{t.browseGenres}</p>
+                          <div className="flex gap-2 overflow-x-auto pb-1">
+                            {availableGenres.map((genre) => (
+                              <button
+                                key={genre}
+                                type="button"
+                                aria-pressed={selectedGenre === genre}
+                                aria-label={`${t.searchByGenre}: ${genre} (${genreCounts[genre]})`}
+                                onClick={() => setSelectedGenre((current) => current === genre ? '' : genre)}
+                                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b] ${
+                                  selectedGenre === genre
+                                    ? 'border-[#c8644b]/60 bg-[#c8644b]/15 text-[#f0b09d]'
+                                    : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]'
+                                }`}
+                              >
+                                {genre}
+                                <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] text-slate-400">
+                                  {genreCounts[genre]}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                    {hasTrackFilters ? (
+                      <section aria-live="polite">
+                        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h3 className="text-xl font-bold text-white">{selectedGenre || t.trackResults}</h3>
+                            <p className="mt-1 text-sm text-slate-400">
+                              {filteredTracks.length} {t.tracksFound}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTrackSearchQuery('');
+                              setSelectedGenre('');
+                            }}
+                            className="rounded-lg border border-white/10 px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+                          >
+                            {t.clearFilters}
+                          </button>
+                        </div>
+                        {renderTrackGrid(filteredTracks, t.noTrackResults)}
+                      </section>
+                    ) : albumsError ? (
                       <div className="rounded-lg border border-red-500 bg-red-600/20 p-4 text-red-200">
                         {albumsError}
                       </div>

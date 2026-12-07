@@ -15,6 +15,18 @@ import { useTracks } from '../context/TrackContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getApiErrorMessage } from '../utils/errors';
 
+const trackGenres = [
+  'Arabic House',
+  'Arabic Reggaeton',
+  'Lebanese Wedding',
+  'Arabic Afro House',
+  'Arabic Deep House',
+  'Masri Wedding',
+  'Dabke Remix',
+  'English But Oriental',
+  'Warm Up',
+];
+
 const initialTrackForm = {
   title: '',
   artist: '',
@@ -22,6 +34,8 @@ const initialTrackForm = {
   price: '',
   whop_plan_id: '',
   album_id: '',
+  genres: [],
+  tempo: '',
   is_free: false,
   track_file: null,
   preview_file: null,
@@ -49,6 +63,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     selectAlbum: 'اختر ألبومًا', single: 'منفرد', price: 'السعر', freeCheckbox: 'مجاني',
     trackFile: 'ملف المقطع',
     previewFile: 'ملف المعاينة', addTrack: 'إضافة مقطع', adding: 'جارٍ الإضافة...', track: 'المقطع',
+    genres: 'الأنواع الموسيقية', genresHint: 'اختر نوعًا واحدًا أو أكثر', tempo: 'الإيقاع (BPM)',
+    tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل النوع والإيقاع',
     operations: 'الإجراءات', noTracks: 'لا توجد مقاطع بعد.', adminAccount: 'حساب المسؤول', addTrackToAlbum: 'إضافة أغنية', paid: 'مدفوع',
     settingsDescription: 'تتم إدارة إعدادات البريد الإلكتروني والتخزين من متغيرات بيئة الخادم لأسباب أمنية، ولا تظهر هنا.',
     invalidPrice: 'يجب أن يكون سعر المقطع رقمًا صالحًا أكبر من صفر.',
@@ -81,6 +97,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     single: 'Single', price: 'Price', freeCheckbox: 'Free',
     trackFile: 'Track file',
     previewFile: 'Preview file', addTrack: 'Add track', adding: 'Adding...', track: 'Track',
+    genres: 'Genres', genresHint: 'Choose one or more genres', tempo: 'Tempo (BPM)',
+    tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit genres and tempo',
     operations: 'Actions', noTracks: 'No tracks yet.', adminAccount: 'Administrator account', addTrackToAlbum: 'Add song', paid: 'Paid',
     settingsDescription: 'Email and storage settings are managed through server environment variables for security and are not displayed here.',
     invalidPrice: 'Track price must be a valid number greater than zero.',
@@ -256,6 +274,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
         album_id: String(track.album_id || ''),
         price: String(track.price),
         whop_plan_id: String(track.whop_plan_id || ''),
+        genres: [...(track.genres || [])],
+        tempo: track.tempo == null ? '' : String(track.tempo),
         ...current[track.id],
         [key]: value,
       },
@@ -267,6 +287,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       album_id: String(track.album_id || ''),
       price: String(track.price),
       whop_plan_id: String(track.whop_plan_id || ''),
+      genres: [...(track.genres || [])],
+      tempo: track.tempo == null ? '' : String(track.tempo),
     };
     const price = Number(draft.price);
     if (!Number.isFinite(price) || price < 0 || (!track.is_free && price <= 0)) {
@@ -279,6 +301,11 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       setNotice('');
       return;
     }
+    if (draft.tempo && (!Number.isInteger(Number(draft.tempo)) || Number(draft.tempo) < 30 || Number(draft.tempo) > 300)) {
+      setError(t.tempoHint);
+      setNotice('');
+      return;
+    }
     setSavingKey(`track-${track.id}`);
     setError('');
     setNotice('');
@@ -287,6 +314,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
         album_id: draft.album_id ? Number(draft.album_id) : null,
         price: track.is_free ? 0 : Number(price.toFixed(2)),
         whop_plan_id: draft.whop_plan_id.trim() || null,
+        genres: draft.genres,
+        tempo: draft.tempo ? Number(draft.tempo) : null,
       });
       updateTrack(response.data);
       setNotice(t.trackUpdated);
@@ -327,6 +356,10 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       setError(t.paidPlanRequired);
       return;
     }
+    if (trackForm.tempo && (!Number.isInteger(Number(trackForm.tempo)) || Number(trackForm.tempo) < 30 || Number(trackForm.tempo) > 300)) {
+      setError(t.tempoHint);
+      return;
+    }
     setSavingKey('new-track');
     setError('');
     setNotice('');
@@ -337,6 +370,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       data.append('category', trackForm.category);
       data.append('price', trackForm.is_free ? '0' : trackForm.price);
       data.append('is_free', String(trackForm.is_free));
+      trackForm.genres.forEach((genre) => data.append('genres', genre));
+      if (trackForm.tempo) data.append('tempo', trackForm.tempo);
       if (!trackForm.is_free) {
         data.append('whop_plan_id', trackForm.whop_plan_id.trim());
       }
@@ -536,6 +571,31 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                       <label className="text-xs font-semibold text-slate-400">{t.trackFile}<input type="file" accept="audio/*" required className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, track_file: event.target.files?.[0] || null })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.previewFile}<input type="file" accept="audio/*" required className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, preview_file: event.target.files?.[0] || null })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.albumCover}<input type="file" accept="image/*" className="mt-2 block w-full text-sm" onChange={(event) => setTrackForm({ ...trackForm, cover_file: event.target.files?.[0] || null })} /></label>
+                      <label className="text-xs font-semibold text-slate-400">{t.tempo}
+                        <input type="number" min="30" max="300" step="1" inputMode="numeric" placeholder="120" className={`${fieldClass} mt-2`} value={trackForm.tempo} onChange={(event) => setTrackForm({ ...trackForm, tempo: event.target.value })} />
+                        <span className="mt-1 block font-normal leading-5 text-slate-500">{t.tempoHint}</span>
+                      </label>
+                      <fieldset className="rounded-lg border border-slate-700 p-3 sm:col-span-2 lg:col-span-3">
+                        <legend className="px-1 text-xs font-semibold text-slate-300">{t.genres}</legend>
+                        <p className="mb-3 text-xs text-slate-500">{t.genresHint}</p>
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                          {trackGenres.map((genre) => (
+                            <label key={genre} className="flex min-h-10 items-center gap-2 rounded-lg border border-white/[0.06] bg-black/10 px-3 py-2 text-xs text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={trackForm.genres.includes(genre)}
+                                onChange={(event) => setTrackForm((current) => ({
+                                  ...current,
+                                  genres: event.target.checked
+                                    ? [...current.genres, genre]
+                                    : current.genres.filter((item) => item !== genre),
+                                }))}
+                              />
+                              {genre}
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
                       <div className="sm:col-span-2 lg:col-span-3"><button disabled={savingKey === 'new-track'} className={`${buttonClass} bg-violet-600 px-5 text-white hover:bg-violet-700`}>{savingKey === 'new-track' ? t.adding : t.addTrack}</button></div>
                     </form>
 
@@ -549,9 +609,53 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                 album_id: String(track.album_id || ''),
                                 price: String(track.price),
                                 whop_plan_id: String(track.whop_plan_id || ''),
+                                genres: [...(track.genres || [])],
+                                tempo: track.tempo == null ? '' : String(track.tempo),
                               };
                               return <tr key={track.id} className="bg-slate-950">
-                                <td className="px-4 py-3"><p className="font-semibold text-white">{track.title}</p><p className="text-xs text-slate-400">{track.artist} · {track.is_free ? t.free : t.paid}</p></td>
+                                <td className="px-4 py-3">
+                                  <p className="font-semibold text-white">{track.title}</p>
+                                  <p className="text-xs text-slate-400">{track.artist} · {track.is_free ? t.free : t.paid}</p>
+                                  <details className="mt-3 max-w-md rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                                    <summary className="cursor-pointer text-xs font-semibold text-slate-300">{t.editMetadata}</summary>
+                                    <div className="mt-3 space-y-3">
+                                      <label className="block text-xs font-semibold text-slate-400">{t.tempo}
+                                        <input
+                                          type="number"
+                                          min="30"
+                                          max="300"
+                                          step="1"
+                                          inputMode="numeric"
+                                          aria-label={`${track.title} ${t.tempo}`}
+                                          className={`${fieldClass} mt-2`}
+                                          value={draft.tempo}
+                                          onChange={(event) => updateTrackDraft(track, 'tempo', event.target.value)}
+                                        />
+                                      </label>
+                                      <fieldset>
+                                        <legend className="mb-2 text-xs font-semibold text-slate-400">{t.genres}</legend>
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                          {trackGenres.map((genre) => (
+                                            <label key={genre} className="flex items-center gap-2 rounded-md px-1 py-1 text-xs text-slate-300">
+                                              <input
+                                                type="checkbox"
+                                                checked={(draft.genres || []).includes(genre)}
+                                                onChange={(event) => updateTrackDraft(
+                                                  track,
+                                                  'genres',
+                                                  event.target.checked
+                                                    ? [...(draft.genres || []), genre]
+                                                    : (draft.genres || []).filter((item) => item !== genre),
+                                                )}
+                                              />
+                                              {genre}
+                                            </label>
+                                          ))}
+                                        </div>
+                                      </fieldset>
+                                    </div>
+                                  </details>
+                                </td>
                                 <td className="px-4 py-3"><select className={fieldClass} value={draft.album_id} onChange={(event) => updateTrackDraft(track, 'album_id', event.target.value)}><option value="">{t.single}</option>{albums.map((album) => <option key={album.id} value={album.id}>{album.title}</option>)}</select></td>
                                 <td className="px-4 py-3"><input aria-label={`${track.title} ${t.price}`} type="number" step="0.01" min="0" disabled={track.is_free} className="w-24 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm text-white disabled:opacity-50" value={track.is_free ? '0' : draft.price} onChange={(event) => updateTrackDraft(track, 'price', event.target.value)} /></td>
                                 <td className="px-4 py-3"><input aria-label={`${track.title} ${t.whopPlanId}`} type="text" placeholder="plan_..." disabled={track.is_free} className="w-44 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm text-white placeholder:text-slate-500 disabled:opacity-50" value={draft.whop_plan_id} onChange={(event) => updateTrackDraft(track, 'whop_plan_id', event.target.value)} /></td>

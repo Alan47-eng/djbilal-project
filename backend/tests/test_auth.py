@@ -128,11 +128,33 @@ async def test_album_crud_and_track_album_unlink(client, test_db):
             "preview_url": "https://example.com/preview.mp3",
             "full_file_path": "https://example.com/full.mp3",
             "album_id": album["id"],
+            "genres": ["Arabic House", "Warm Up"],
+            "tempo": 124,
         },
     )
     assert track_response.status_code == 200
     track = track_response.json()
     assert track["album_id"] == album["id"]
+    assert track["genres"] == ["Arabic House", "Warm Up"]
+    assert track["tempo"] == 124
+    persisted_track = (await client.get("/tracks")).json()[0]
+    assert persisted_track["genres"] == ["Arabic House", "Warm Up"]
+    assert persisted_track["tempo"] == 124
+
+    updated_track = await client.put(
+        f"/tracks/{track['id']}",
+        headers=headers,
+        json={"genres": ["Dabke Remix"], "tempo": 132},
+    )
+    assert updated_track.status_code == 200
+    assert updated_track.json()["genres"] == ["Dabke Remix"]
+    assert updated_track.json()["tempo"] == 132
+    persisted_update = next(
+        item for item in (await client.get("/tracks")).json()
+        if item["id"] == track["id"]
+    )
+    assert persisted_update["genres"] == ["Dabke Remix"]
+    assert persisted_update["tempo"] == 132
     duplicate_plan = await client.post(
         "/tracks",
         headers=headers,
@@ -999,6 +1021,8 @@ class TestFreeDownloads:
                 "price": "9.99",
                 "whop_plan_id": "plan_buffered_track",
                 "is_free": "false",
+                "genres": ["Arabic Afro House", "English But Oriental"],
+                "tempo": "126",
             },
             files={
                 "track_file": ("track.mp3", b"full audio", "audio/mpeg"),
@@ -1010,6 +1034,8 @@ class TestFreeDownloads:
         assert response.status_code == 200
         assert response.json()["title"] == "Buffered Track"
         assert response.json()["whop_plan_id"] == "plan_buffered_track"
+        assert response.json()["genres"] == ["Arabic Afro House", "English But Oriental"]
+        assert response.json()["tempo"] == 126
         assert [(folder, content) for folder, content, _ in stored_files] == [
             ("tracks", b"full audio"),
             ("previews", b"preview audio"),

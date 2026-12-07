@@ -54,6 +54,7 @@ const TrackCard = ({
   onPlay,
   onDownload,
   onBuyTrack,
+  onGenreSelect,
   inCart = false,
 }) => {
   const { lang } = useLanguage();
@@ -67,6 +68,7 @@ const TrackCard = ({
     unavailable: lang === 'ar' ? 'غير متاح بعد' : 'Not available yet',
     free: lang === 'ar' ? 'مجاني' : 'Free',
     download: lang === 'ar' ? 'تنزيل' : 'Download',
+    viewGenre: lang === 'ar' ? 'عرض كل المقاطع بهذا النوع' : 'Browse all tracks in this genre',
   };
 
   return (
@@ -132,6 +134,27 @@ const TrackCard = ({
         <p className="text-slate-400 text-sm truncate mb-3">
           {track.artist}
         </p>
+        {(track.genres?.length > 0 || track.tempo) && (
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            {track.genres?.map((genre) => (
+              <button
+                key={genre}
+                type="button"
+                onClick={() => onGenreSelect?.(genre)}
+                aria-label={`${t.viewGenre}: ${genre}`}
+                title={t.viewGenre}
+                className="rounded-full border border-white/[0.08] bg-black/20 px-2 py-1 text-[10px] font-medium text-slate-300 transition-colors hover:border-[#c8644b]/40 hover:text-[#e2a18e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b]"
+              >
+                {genre}
+              </button>
+            ))}
+            {track.tempo && (
+              <span className="rounded-full border border-[#c8644b]/25 bg-[#c8644b]/10 px-2 py-1 text-[10px] font-semibold text-[#e2a18e]">
+                {track.tempo} BPM
+              </span>
+            )}
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-slate-500">
             {new Date(track.created_at).toLocaleDateString()}

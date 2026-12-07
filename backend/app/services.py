@@ -201,6 +201,8 @@ class TrackService:
             is_free=track_data.is_free,
             free_download_url=track_data.free_download_url,
             category=track_data.category,
+            genres=track_data.genres,
+            tempo=track_data.tempo,
         )
 
     async def get_track(self, session: AsyncSession, track_id: int) -> Track:
@@ -239,6 +241,8 @@ class TrackService:
         category_value = update_values.get("category")
         if isinstance(category_value, str):
             update_values["category"] = category_value.strip().lower()
+        if "genres" in update_values and update_values["genres"] is None:
+            update_values["genres"] = []
 
         is_free_value = update_values.get("is_free", track.is_free)
         effective_is_free = is_free_value if isinstance(is_free_value, bool) else track.is_free
@@ -339,6 +343,8 @@ class TrackService:
         preview_filename: str,
         cover_file: bytes | None,
         cover_filename: str | None,
+        genres: list[str] | None = None,
+        tempo: int | None = None,
     ) -> Track:
         """Validate, persist files, and create a track record."""
         if not is_free and price is None:
@@ -369,6 +375,8 @@ class TrackService:
                     else ("/media/tracks/pending.mp3" if is_free else None)
                 ),
                 category=category.strip().lower(),
+                genres=genres or [],
+                tempo=tempo,
             )
         except ValidationError as exc:
             errors = exc.errors(include_url=False, include_context=False)

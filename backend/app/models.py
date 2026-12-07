@@ -8,6 +8,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    JSON,
     SmallInteger,
     String,
     UniqueConstraint,
@@ -55,6 +56,8 @@ class Track(Base):
     free_download_url = Column(String(1024), nullable=True)
     category = Column(String(50), nullable=False, default="edit")
     whop_plan_id = Column(String(255), nullable=True, unique=True, index=True)
+    genres = Column(JSON, nullable=False, default=list, server_default="[]")
+    tempo = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

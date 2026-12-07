@@ -33,6 +33,53 @@ html {
   box-shadow: 0 8px 24px rgba(4, 6, 8, 0.22);
 }
 
+.promo-strip {
+  overflow: hidden;
+  border-bottom: 1px solid rgba(200, 100, 75, 0.2);
+  background: #291f1d;
+  color: #e8b3a4;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.promo-strip__track {
+  display: flex;
+  width: max-content;
+  min-height: 2rem;
+  align-items: center;
+  animation: promo-scroll 28s linear infinite;
+}
+
+.promo-strip__track span {
+  flex: 0 0 auto;
+  padding-inline: 2rem;
+  white-space: nowrap;
+}
+
+@keyframes promo-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-strip__track {
+    animation: none;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .promo-strip__track span {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .promo-strip__track span[aria-hidden='true'] {
+    display: none;
+  }
+}
+
 .store-section-heading {
   position: relative;
   overflow: hidden;

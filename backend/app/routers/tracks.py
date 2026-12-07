@@ -52,6 +52,8 @@ def _track_response(track: Track) -> schemas.TrackResponse:
             "free_download_url": free_download_url,
             "category": track.category,
             "whop_plan_id": track.whop_plan_id,
+            "genres": track.genres or [],
+            "tempo": track.tempo,
             "created_at": track.created_at,
         }
     )
@@ -73,6 +75,8 @@ async def upload_track(
     title: str = Form(...),
     artist: str = Form(...),
     category: str = Form(...),
+    genres: list[str] = Form(default=[]),
+    tempo: int | None = Form(None),
     price: float | None = Form(None),
     album_id: int | None = Form(None),
     whop_plan_id: str | None = Form(None),
@@ -145,6 +149,8 @@ async def upload_track(
             title=title,
             artist=artist,
             category=category,
+            genres=genres,
+            tempo=tempo,
             price=price,
             album_id=album_id,
             whop_plan_id=whop_plan_id,

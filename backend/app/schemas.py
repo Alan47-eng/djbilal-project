@@ -7,6 +7,31 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 PAID_TRACK_CATEGORIES = {"edit", "remix"}
 FREE_TRACK_CATEGORIES = {"remix", "simple-pack", "vst"}
 ALL_TRACK_CATEGORIES = PAID_TRACK_CATEGORIES | FREE_TRACK_CATEGORIES
+TRACK_GENRES = (
+    "Arabic House",
+    "Arabic Reggaeton",
+    "Lebanese Wedding",
+    "Arabic Afro House",
+    "Arabic Deep House",
+    "Masri Wedding",
+    "Dabke Remix",
+    "English But Oriental",
+    "Warm Up",
+)
+
+
+def normalize_track_genres(values: list[str]) -> list[str]:
+    canonical_genres = {genre.casefold(): genre for genre in TRACK_GENRES}
+    normalized = []
+    seen = set()
+    for value in values:
+        genre = canonical_genres.get(value.strip().casefold())
+        if genre is None:
+            raise ValueError(f"Genre must be one of: {', '.join(TRACK_GENRES)}")
+        if genre not in seen:
+            normalized.append(genre)
+            seen.add(genre)
+    return normalized
 
 
 class DTO(BaseModel):
@@ -146,6 +171,8 @@ class TrackCreate(DTO):
     is_free: bool = False
     free_download_url: str | None = None
     category: str = "edit"
+    genres: list[str] = Field(default_factory=list, max_length=len(TRACK_GENRES))
+    tempo: int | None = Field(default=None, ge=30, le=300)
 
     @field_validator('title', 'artist')
     @classmethod
@@ -206,6 +233,11 @@ class TrackCreate(DTO):
             raise ValueError('Paid tracks must use category: edit or remix')
         return self
 
+    @field_validator("genres")
+    @classmethod
+    def normalize_genres(cls, values: list[str]) -> list[str]:
+        return normalize_track_genres(values)
+
     @field_validator('cover_image_url', 'preview_url', 'full_file_path', 'free_download_url')
     @classmethod
     def urls_not_empty(cls, v: str | None) -> str | None:
@@ -226,6 +258,8 @@ class TrackUpdate(DTO):
     free_download_url: str | None = None
     category: str | None = None
     whop_plan_id: str | None = Field(default=None, max_length=255)
+    genres: list[str] | None = Field(default=None, max_length=len(TRACK_GENRES))
+    tempo: int | None = Field(default=None, ge=30, le=300)
 
     @field_validator('title', 'artist')
     @classmethod
@@ -298,6 +332,13 @@ class TrackUpdate(DTO):
             raise ValueError("Whop plan ID must start with plan_")
         return normalized
 
+    @field_validator("genres")
+    @classmethod
+    def normalize_genres(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        return normalize_track_genres(values)
+
 
 class TrackResponse(DTO):
     id: int
@@ -311,6 +352,8 @@ class TrackResponse(DTO):
     free_download_url: str | None = None
     category: str = "edit"
     whop_plan_id: str | None = None
+    genres: list[str] = Field(default_factory=list)
+    tempo: int | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True, extra="forbid")
