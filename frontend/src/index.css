@@ -110,11 +110,12 @@ html {
 }
 
 .album-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 280px));
+  justify-content: center;
 }
 
 .album-card {
-  max-width: 320px;
+  max-width: 280px;
   background: #191d20;
   box-shadow: 0 10px 24px rgba(3, 5, 7, 0.26), inset 0 1px rgba(255, 255, 255, 0.035);
 }
