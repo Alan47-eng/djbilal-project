@@ -109,7 +109,12 @@ html {
   transform: translateY(-50%) rotate(-12deg);
 }
 
+.album-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
 .album-card {
+  max-width: 320px;
   background: #191d20;
   box-shadow: 0 10px 24px rgba(3, 5, 7, 0.26), inset 0 1px rgba(255, 255, 255, 0.035);
 }

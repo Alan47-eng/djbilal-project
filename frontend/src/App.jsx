@@ -91,7 +91,7 @@ function AppContent() {
     noAlbums: lang === 'ar' ? 'لا توجد ألبومات بعد.' : 'No albums available yet.',
     noAlbumTracks: lang === 'ar' ? 'لا توجد مقاطع في هذا الألبوم بعد.' : 'This album has no tracks yet.',
     albumsLoadFailed: lang === 'ar' ? 'تعذر تحميل الألبومات.' : 'Could not load albums.',
-    searchTracks: lang === 'ar' ? 'ابحث عن مقطع أو فنان أو نوع موسيقي' : 'Search tracks, artists, or genres',
+    searchTracks: lang === 'ar' ? 'بحث...' : 'Search...',
     browseGenres: lang === 'ar' ? 'تصفح حسب النوع الموسيقي' : 'Browse by genre',
     clearFilters: lang === 'ar' ? 'مسح البحث والتصفية' : 'Clear search and filters',
     trackResults: lang === 'ar' ? 'نتائج المقاطع' : 'Track results',
@@ -850,7 +850,7 @@ function AppContent() {
                         {albumsError}
                       </div>
                     ) : albums.length ? (
-                      <div className={`grid justify-items-center gap-5 pb-32 xl:gap-6 ${albums.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
+                      <div className="album-grid grid justify-items-center gap-5 pb-32 xl:gap-6">
                         {albums.map((album) => {
                           const albumTrackCount = tracks.filter((track) => track.album_id === album.id).length;
                           return (
@@ -858,7 +858,7 @@ function AppContent() {
                               key={album.id}
                               type="button"
                               onClick={() => setSelectedAlbumId(album.id)}
-                              className={`album-card group w-full overflow-hidden rounded-2xl border border-white/[0.08] text-left transition-colors duration-200 hover:border-violet-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${albums.length === 1 ? 'max-w-[390px]' : ''}`}
+                              className="album-card group w-full overflow-hidden rounded-2xl border border-white/[0.08] text-left transition-colors duration-200 hover:border-violet-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
                             >
                               <div className="relative aspect-square overflow-hidden">
                                 {album.cover_image_url ? (
