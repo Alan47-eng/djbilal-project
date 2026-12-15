@@ -185,8 +185,18 @@ async def _send_guest_order_email_if_needed(
             return
         if not order.guest_email:
             raise RuntimeError("A guest order is missing its email address")
+        track_titles = list(
+            await session.scalars(
+                select(OrderItem.track_title)
+                .where(OrderItem.order_id == order.id)
+                .order_by(OrderItem.id)
+            )
+        )
         emailer.send_guest_download_email(
-            order.guest_email, order.platform_order_id, _guest_access_token(order_id)
+            order.guest_email,
+            order.platform_order_id,
+            _guest_access_token(order_id),
+            track_titles,
         )
         order.guest_email_sent_at = func.now()
 

@@ -186,7 +186,9 @@ async def test_guest_checkout_email_token_and_webhook_download_delivery(
     monkeypatch.setattr(
         whop_router.emailer,
         "send_guest_download_email",
-        lambda email, order_id, token: sent_emails.append((email, order_id, token)),
+        lambda email, order_id, token, track_titles: sent_emails.append(
+            (email, order_id, token, track_titles)
+        ),
     )
     order_response = await client.post(
         "/api/v1/whop/guest/orders",
@@ -261,7 +263,7 @@ async def test_guest_checkout_email_token_and_webhook_download_delivery(
         assert order.guest_email == "guest@example.com"
         assert order.guest_email_sent_at is not None
         assert purchases == []
-    assert sent_emails == [("guest@example.com", order_id, token)]
+    assert sent_emails == [("guest@example.com", order_id, token, ["Track 1"])]
 
     completed_status = await client.get(
         f"/api/v1/whop/guest/orders/{order_id}",

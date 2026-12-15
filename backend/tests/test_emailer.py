@@ -60,3 +60,24 @@ def test_verification_email_uses_requested_language(monkeypatch, lang, subject, 
     assert subject in sent[0]["subject"]
     assert copy in sent[0]["html"]
     assert "123456" in sent[0]["html"]
+
+
+def test_guest_download_email_is_branded_and_lists_escaped_tracks(monkeypatch):
+    sent = []
+    monkeypatch.setenv("FRONTEND_URL", "https://dj-bilal.com/")
+    monkeypatch.setattr(
+        emailer, "_send_email", lambda payload, email, purpose: sent.append(payload)
+    )
+
+    emailer.send_guest_download_email(
+        "guest@example.com", "order/123", "secret token", ["Summer <Mix>", "Track 2"]
+    )
+
+    assert sent[0]["subject"] == "DJ Bilal — Your purchased tracks are ready"
+    assert "Summer &lt;Mix&gt;" in sent[0]["html"]
+    assert "Track 2" in sent[0]["html"]
+    assert "Download your tracks" in sent[0]["html"]
+    assert (
+        'href="https://dj-bilal.com/?whop_order=order%2F123&guest_token=secret%20token"'
+        in sent[0]["html"]
+    )

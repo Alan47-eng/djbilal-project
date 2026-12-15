@@ -1,5 +1,6 @@
 import logging
 import os
+from html import escape
 from typing import TypedDict, cast
 from urllib.parse import quote, urlsplit
 
@@ -138,18 +139,49 @@ def send_email_verification_code(email: str, code: str, lang: str = "en") -> Non
     _send_email(payload, email, "verification email")
 
 
-def send_guest_download_email(email: str, order_id: str, token: str) -> None:
+def send_guest_download_email(
+    email: str, order_id: str, token: str, track_titles: list[str]
+) -> None:
     download_url = (
         f"{_get_frontend_url()}/?whop_order={quote(order_id, safe='')}"
         f"&guest_token={quote(token, safe='')}"
     )
+    track_rows = "".join(
+        "<tr>"
+        '<td style="padding:12px 0;border-bottom:1px solid #eee8df;'
+        'font:15px/1.5 Arial,sans-serif;color:#292722">'
+        f"{escape(title)}"
+        "</td>"
+        "</tr>"
+        for title in track_titles
+    )
     subject = "DJ Bilal — Your purchased tracks are ready"
     body = (
-        "<p>Hello,</p>"
-        "<p>Your payment is confirmed. Use the secure link below to download "
-        "the tracks in your order.</p>"
-        f'<p><a href="{download_url}">View your order and download tracks</a></p>'
-        "<p>Keep this link private; it provides access to your order.</p>"
+        '<div style="margin:0;padding:32px 12px;background:#f4f1ec">'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
+        'style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e8e1d7;'
+        'border-radius:12px"><tr><td style="padding:32px">'
+        '<p style="margin:0 0 24px;font:700 13px Arial,sans-serif;letter-spacing:2px;'
+        'color:#a7533f">DJ BILAL&nbsp; / &nbsp;MUSIC STORE</p>'
+        '<p style="margin:0 0 8px;font:14px Arial,sans-serif;color:#77736b">PAYMENT CONFIRMED</p>'
+        '<h1 style="margin:0 0 16px;font:600 26px/1.25 Arial,sans-serif;color:#292722">'
+        'Your music is ready.</h1>'
+        '<p style="margin:0 0 24px;font:15px/1.6 Arial,sans-serif;color:#625e57">'
+        'Thanks for your purchase. Your tracks are ready to download in their original quality.</p>'
+        '<p style="margin:0 0 8px;font:700 12px Arial,sans-serif;letter-spacing:1px;'
+        'color:#77736b">IN YOUR ORDER</p>'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        f"{track_rows}</table>"
+        '<table role="presentation" cellspacing="0" cellpadding="0" style="margin:28px 0 20px">'
+        '<tr><td bgcolor="#a7533f" style="border-radius:6px">'
+        f'<a href="{download_url}" style="display:inline-block;padding:14px 22px;'
+        'font:700 15px Arial,sans-serif;color:#fff;text-decoration:none">'
+        'Download your tracks</a></td></tr></table>'
+        '<p style="margin:0;font:12px/1.6 Arial,sans-serif;color:#817c73">'
+        'This private link gives access to your order. Please do not share it.</p>'
+        '<p style="margin:28px 0 0;padding-top:18px;border-top:1px solid #eee8df;'
+        'font:12px Arial,sans-serif;color:#817c73">DJ Bilal Music Store</p>'
+        '</td></tr></table></div>'
     )
     payload: _EmailPayload = {
         "from": FROM_EMAIL,
