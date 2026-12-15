@@ -480,16 +480,31 @@ function AppContent() {
             >
               <Menu size={20} />
             </button>
-            <div className="rounded-xl bg-violet-600 p-2 ring-1 ring-white/10">
-              <Music size={28} className="text-white" />
-            </div>
             <button
               type="button"
               onClick={() => {
+                setSelectedAlbumId(null);
+                setTrackSearchQuery('');
+                setSelectedGenre('');
+                setActiveTab('albums');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              aria-label={t.home}
+              className="rounded-xl bg-violet-600 p-2 ring-1 ring-white/10 transition-colors hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b]"
+            >
+              <Music size={28} className="text-white" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedAlbumId(null);
+                setTrackSearchQuery('');
+                setSelectedGenre('');
                 setActiveTab('albums');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               className="text-left"
+              aria-label={t.home}
             >
               <h1 className="text-lg font-bold text-[#f3f0e9] sm:text-2xl">
                 DJ Bilal Music Store
