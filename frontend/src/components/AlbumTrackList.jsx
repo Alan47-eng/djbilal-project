@@ -1,6 +1,5 @@
 import React from 'react';
 import { Download, Play, ShoppingCart } from 'lucide-react';
-import { resolveAssetUrl } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
 const AlbumTrackList = ({ tracks, onPlay, onDownload, onBuyTrack, inCart }) => {
@@ -11,45 +10,54 @@ const AlbumTrackList = ({ tracks, onPlay, onDownload, onBuyTrack, inCart }) => {
     addToCart: lang === 'ar' ? 'أضف إلى السلة' : 'Add to cart',
     inCart: lang === 'ar' ? 'أُضيف إلى السلة' : 'Already in cart',
     unavailable: lang === 'ar' ? 'غير متاح بعد' : 'Not available yet',
+    tempo: lang === 'ar' ? 'الإيقاع' : 'Tempo',
+    free: lang === 'ar' ? 'مجاني' : 'Free',
   };
 
   return (
-    <ol className="divide-y divide-white/[0.08] overflow-hidden rounded-xl border border-white/[0.08] bg-[#1d2023]">
+    <ol className="divide-y divide-white/[0.08]">
       {tracks.map((track, index) => {
         const free = track.is_free === true;
         const addedToCart = inCart(track.id);
         const canPurchase = Boolean(track.whop_plan_id);
+        const genres = Array.isArray(track.genres) ? track.genres : [];
 
         return (
           <li
             key={track.id}
-            className="flex min-w-0 items-center gap-3 px-3 py-3 transition-colors hover:bg-white/[0.03] sm:gap-4 sm:px-4"
+            className="flex min-w-0 items-center gap-3 py-3.5 transition-colors hover:bg-white/[0.025] sm:gap-4"
           >
-            <span className="w-5 shrink-0 text-center text-xs tabular-nums text-slate-500">
+            <span className="w-6 shrink-0 text-center text-xs tabular-nums text-slate-500">
               {index + 1}
             </span>
-            <img
-              src={resolveAssetUrl(track.cover_image_url)}
-              alt=""
-              className="h-11 w-11 shrink-0 rounded-md bg-[#292d30] object-cover"
-              loading="lazy"
-            />
             <button
               type="button"
               onClick={() => onPlay(track)}
               aria-label={`${t.play}: ${track.title}`}
               title={t.play}
-              className="shrink-0 rounded-full p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              className="shrink-0 rounded-full border border-white/10 p-2.5 text-slate-300 transition-colors hover:border-[#c8644b]/50 hover:bg-[#c8644b]/10 hover:text-white"
             >
-              <Play size={17} fill="currentColor" />
+              <Play size={16} fill="currentColor" />
             </button>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-100">{track.title}</p>
-              <p className="truncate text-xs text-slate-400">{track.artist}</p>
+              <p className="truncate text-sm font-semibold text-slate-100">{track.title}</p>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                <span className="truncate">{track.artist}</span>
+                {genres.map((genre) => (
+                  <span key={genre} className="hidden text-slate-500 sm:inline">
+                    {genre}
+                  </span>
+                ))}
+                {track.tempo && (
+                  <span className="whitespace-nowrap text-[#d9a18f]">
+                    {t.tempo} {track.tempo}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="hidden text-sm font-medium text-slate-300 sm:inline">
-                {free ? t.download : `$${Number(track.price).toFixed(2)}`}
+            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+              <span className={`whitespace-nowrap text-xs font-semibold sm:text-sm ${free ? 'text-emerald-300' : 'text-slate-200'}`}>
+                {free ? t.free : `$${Number(track.price).toFixed(2)}`}
               </span>
               {free ? (
                 <button
@@ -59,7 +67,7 @@ const AlbumTrackList = ({ tracks, onPlay, onDownload, onBuyTrack, inCart }) => {
                   title={t.download}
                   className="rounded-lg p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  <Download size={17} />
+                  <Download size={16} />
                 </button>
               ) : (
                 <button
@@ -70,7 +78,7 @@ const AlbumTrackList = ({ tracks, onPlay, onDownload, onBuyTrack, inCart }) => {
                   title={!canPurchase ? t.unavailable : addedToCart ? t.inCart : t.addToCart}
                   className="rounded-lg p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <ShoppingCart size={17} />
+                  <ShoppingCart size={16} />
                 </button>
               )}
             </div>

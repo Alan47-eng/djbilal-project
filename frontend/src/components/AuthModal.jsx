@@ -5,7 +5,14 @@ import { useLanguage } from '../context/LanguageContext';
 import api from '../api';
 import { getApiErrorMessage } from '../utils/errors';
 
-const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
+const AuthModal = ({
+  isOpen,
+  initialMode = 'login',
+  onClose,
+  onSuccess,
+  hasGuestCart = false,
+  onGuestCheckout,
+}) => {
   const { lang } = useLanguage();
   const { login, register } = useAuth();
   const [activeTab, setActiveTab] = useState(initialMode);
@@ -25,6 +32,7 @@ const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
   const t = {
     signIn: lang === 'ar' ? 'تسجيل الدخول' : 'Sign In',
     signUp: lang === 'ar' ? 'إنشاء حساب' : 'Sign Up',
+    buyAsGuest: lang === 'ar' ? 'الشراء كضيف' : 'Buy as guest',
     login: lang === 'ar' ? 'دخول' : 'Login',
     register: lang === 'ar' ? 'تسجيل' : 'Register',
     fullName: lang === 'ar' ? 'الاسم الكامل' : 'Full Name',
@@ -376,6 +384,17 @@ const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
                 : t.createAccount}
           </button>
         </form>}
+        {activeTab === 'login' && !verificationPending && hasGuestCart && onGuestCheckout && (
+          <div className="mt-5 border-t border-slate-800 pt-4">
+            <button
+              type="button"
+              onClick={onGuestCheckout}
+              className="w-full rounded-lg border border-slate-600 px-4 py-3 font-semibold text-slate-200 transition-colors hover:border-[#c8644b] hover:bg-[#c8644b]/10 hover:text-white"
+            >
+              {t.buyAsGuest}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

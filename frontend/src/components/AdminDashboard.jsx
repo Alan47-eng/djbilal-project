@@ -65,7 +65,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     trackFile: 'ملف المقطع',
     previewFile: 'ملف المعاينة', addTrack: 'إضافة مقطع', adding: 'جارٍ الإضافة...', track: 'المقطع',
     genres: 'الأنواع الموسيقية', genresHint: 'اختر نوعًا واحدًا أو أكثر', tempo: 'الإيقاع',
-    tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل النوع والإيقاع',
+    tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل الاسم والنوع والإيقاع',
+    trackTitle: 'اسم الأغنية', emptyTrackTitle: 'أدخل اسمًا للأغنية.',
     operations: 'الإجراءات', noTracks: 'لا توجد مقاطع بعد.', adminAccount: 'حساب المسؤول', addTrackToAlbum: 'إضافة أغنية', paid: 'مدفوع',
     settingsDescription: 'تتم إدارة إعدادات البريد الإلكتروني والتخزين من متغيرات بيئة الخادم لأسباب أمنية، ولا تظهر هنا.',
     invalidPrice: 'يجب أن يكون سعر المقطع رقمًا صالحًا أكبر من صفر.',
@@ -100,7 +101,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     trackFile: 'Track file',
     previewFile: 'Preview file', addTrack: 'Add track', adding: 'Adding...', track: 'Track',
     genres: 'Genres', genresHint: 'Choose one or more genres', tempo: 'Tempo',
-    tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit genres and tempo',
+    tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit title, genres and tempo',
+    trackTitle: 'Track title', emptyTrackTitle: 'Enter a track title.',
     operations: 'Actions', noTracks: 'No tracks yet.', adminAccount: 'Administrator account', addTrackToAlbum: 'Add song', paid: 'Paid',
     settingsDescription: 'Email and storage settings are managed through server environment variables for security and are not displayed here.',
     invalidPrice: 'Track price must be a valid number greater than zero.',
@@ -273,6 +275,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     setTrackDrafts((current) => ({
       ...current,
       [track.id]: {
+        title: track.title,
         album_id: String(track.album_id || ''),
         price: String(track.price),
         whop_plan_id: String(track.whop_plan_id || ''),
@@ -286,12 +289,18 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
 
   const saveTrack = async (track) => {
     const draft = trackDrafts[track.id] || {
+      title: track.title,
       album_id: String(track.album_id || ''),
       price: String(track.price),
       whop_plan_id: String(track.whop_plan_id || ''),
       genres: [...(track.genres || [])],
       tempo: track.tempo == null ? '' : String(track.tempo),
     };
+    if (!draft.title.trim()) {
+      setError(t.emptyTrackTitle);
+      setNotice('');
+      return;
+    }
     const price = Number(draft.price);
     if (!Number.isFinite(price) || price < 0 || (!track.is_free && price <= 0)) {
       setError(t.invalidPrice);
@@ -313,6 +322,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     setNotice('');
     try {
       const response = await api.put(`/tracks/${track.id}`, {
+        title: draft.title.trim(),
         album_id: draft.album_id ? Number(draft.album_id) : null,
         price: track.is_free ? 0 : Number(price.toFixed(2)),
         whop_plan_id: draft.whop_plan_id.trim() || null,
@@ -608,6 +618,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                           <tbody className="divide-y divide-slate-800">
                             {tracks.map((track) => {
                               const draft = trackDrafts[track.id] || {
+                                title: track.title,
                                 album_id: String(track.album_id || ''),
                                 price: String(track.price),
                                 whop_plan_id: String(track.whop_plan_id || ''),
@@ -621,6 +632,17 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                   <details className="mt-3 max-w-md rounded-lg border border-slate-800 bg-slate-900/50 p-3">
                                     <summary className="cursor-pointer text-xs font-semibold text-slate-300">{t.editMetadata}</summary>
                                     <div className="mt-3 space-y-3">
+                                      <label className="block text-xs font-semibold text-slate-400">{t.trackTitle}
+                                        <input
+                                          type="text"
+                                          maxLength={255}
+                                          required
+                                          aria-label={`${track.title} ${t.trackTitle}`}
+                                          className={`${fieldClass} mt-2`}
+                                          value={draft.title}
+                                          onChange={(event) => updateTrackDraft(track, 'title', event.target.value)}
+                                        />
+                                      </label>
                                       <label className="block text-xs font-semibold text-slate-400">{t.tempo}
                                         <input
                                           type="number"

@@ -52,6 +52,7 @@ function AppContent() {
   const [downloadError, setDownloadError] = useState(null);
   const [cart, setCart] = useState(loadSavedCart);
   const [cartOpen, setCartOpen] = useState(false);
+  const [guestCheckoutStarted, setGuestCheckoutStarted] = useState(false);
   const [checkoutOrder, setCheckoutOrder] = useState(null);
   const [cartLoading, setCartLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
@@ -119,6 +120,7 @@ function AppContent() {
     emptyCart: lang === 'ar' ? 'سلتك فارغة.' : 'Your cart is empty.',
     cartTotal: lang === 'ar' ? 'الإجمالي' : 'Total',
     checkout: lang === 'ar' ? 'المتابعة للدفع' : 'Continue to checkout',
+    checkoutAsGuest: lang === 'ar' ? 'الشراء كضيف' : 'Buy as guest',
     close: lang === 'ar' ? 'إغلاق' : 'Close',
     signInToCheckout: lang === 'ar' ? 'سجّل الدخول للمتابعة إلى الدفع.' : 'Sign in to continue to checkout.',
     guestEmail: lang === 'ar' ? 'البريد الإلكتروني لاستلام رابط التنزيل' : 'Email for your download link',
@@ -364,6 +366,8 @@ function AppContent() {
       setCheckoutError(t.guestEmailRequired);
       return;
     }
+    const emailInput = document.getElementById('guest-checkout-email');
+    if (!user && emailInput && !emailInput.reportValidity()) return;
     setCartLoading(true);
     setCheckoutError('');
     try {
@@ -1027,7 +1031,7 @@ function AppContent() {
       </main>
 
       {cartOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6" onClick={() => { setCartOpen(false); setCheckoutOrder(null); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6" onClick={() => { setCartOpen(false); setCheckoutOrder(null); setGuestCheckoutStarted(false); }}>
           <section
             className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-[#1d2023] p-5 text-slate-100 shadow-2xl sm:p-7"
             onClick={(event) => event.stopPropagation()}
@@ -1040,7 +1044,7 @@ function AppContent() {
               <h2 className="text-xl font-bold">{checkoutOrder ? t.checkout : t.cart}</h2>
               <button
                 type="button"
-                onClick={() => { setCartOpen(false); setCheckoutOrder(null); }}
+                onClick={() => { setCartOpen(false); setCheckoutOrder(null); setGuestCheckoutStarted(false); }}
                 className="rounded-lg p-2 text-slate-300 hover:bg-white/10 hover:text-white"
                 aria-label={t.close}
               >
@@ -1056,7 +1060,7 @@ function AppContent() {
               />
             ) : cart.length ? (
               <>
-                {!user && (
+                {!user && guestCheckoutStarted && (
                   <div className="mb-4">
                     <label htmlFor="guest-checkout-email" className="mb-2 block text-sm font-medium text-slate-200">
                       {t.guestEmail}
@@ -1102,10 +1106,21 @@ function AppContent() {
                 <button
                   type="button"
                   disabled={cartLoading}
-                  onClick={beginCheckout}
+                  onClick={() => {
+                    if (!user && !guestCheckoutStarted) {
+                      setGuestCheckoutStarted(true);
+                      setCheckoutError('');
+                      return;
+                    }
+                    void beginCheckout();
+                  }}
                   className="mt-5 w-full rounded-lg bg-violet-600 px-4 py-3 font-semibold text-white hover:bg-violet-700 disabled:cursor-wait disabled:opacity-60"
                 >
-                  {cartLoading ? t.creatingCheckout : t.checkout}
+                  {cartLoading
+                    ? t.creatingCheckout
+                    : !user && !guestCheckoutStarted
+                      ? t.checkoutAsGuest
+                      : t.checkout}
                 </button>
               </>
             ) : (
@@ -1165,9 +1180,16 @@ function AppContent() {
       {/* Modals */}
       <AuthModal
         isOpen={authModal.isOpen}
-        mode={authModal.mode}
+        initialMode={authModal.mode}
         onClose={() => setAuthModal({ ...authModal, isOpen: false })}
         onSuccess={() => setAuthModal({ isOpen: false, mode: 'login' })}
+        hasGuestCart={cart.length > 0}
+        onGuestCheckout={() => {
+          setAuthModal({ isOpen: false, mode: 'login' });
+          setCheckoutError('');
+          setGuestCheckoutStarted(true);
+          setCartOpen(true);
+        }}
       />
       <AdminDrawer
         isOpen={menuOpen}
