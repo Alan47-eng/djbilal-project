@@ -846,6 +846,13 @@ function AppContent() {
                           onDownload={handleDownloadTrack}
                           onBuyTrack={addTrackToCart}
                           inCart={(trackId) => cart.some((item) => item.id === trackId)}
+                          onGenreSelect={(genre) => {
+                            setSelectedAlbumId(null);
+                            setTrackSearchQuery('');
+                            setSelectedGenre(genre);
+                            setActiveTab('albums');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
                         />
                       )}
                     </>
