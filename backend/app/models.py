@@ -58,6 +58,7 @@ class Track(Base):
     whop_plan_id = Column(String(255), nullable=True, unique=True, index=True)
     genres = Column(JSON, nullable=False, default=list, server_default="[]")
     tempo = Column(Integer, nullable=True)
+    duration = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

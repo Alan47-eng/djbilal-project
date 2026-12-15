@@ -345,6 +345,7 @@ class TrackService:
         cover_filename: str | None,
         genres: list[str] | None = None,
         tempo: int | None = None,
+        duration: int | None = None,
     ) -> Track:
         """Validate, persist files, and create a track record."""
         if not is_free and price is None:
@@ -377,6 +378,7 @@ class TrackService:
                 category=category.strip().lower(),
                 genres=genres or [],
                 tempo=tempo,
+                duration=duration,
             )
         except ValidationError as exc:
             errors = exc.errors(include_url=False, include_context=False)

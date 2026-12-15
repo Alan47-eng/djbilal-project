@@ -290,6 +290,19 @@ class TestTrackResponse:
 class TestTrackUpdate:
     """Test suite for TrackUpdate schema validation."""
 
+    def test_track_duration_is_available_and_validated(self):
+        track = TrackUpdate(duration=243)
+        clear = TrackUpdate(duration=None)
+
+        assert track.duration == 243
+        assert clear.duration is None
+
+        with pytest.raises(ValidationError):
+            TrackUpdate(duration=0)
+
+        with pytest.raises(ValidationError):
+            TrackUpdate(duration=86401)
+
     def test_track_update_accepts_genres_and_can_clear_them(self):
         update = TrackUpdate(genres=["Dabke Remix", "English But Oriental"], tempo=132)
         clear = TrackUpdate(genres=[], tempo=None)

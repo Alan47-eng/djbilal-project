@@ -42,6 +42,32 @@ const initialTrackForm = {
   cover_file: null,
 };
 
+const readAudioDuration = (file) => new Promise((resolve, reject) => {
+  const audio = new Audio();
+  const objectUrl = URL.createObjectURL(file);
+  const cleanup = () => {
+    audio.removeAttribute('src');
+    audio.load();
+    URL.revokeObjectURL(objectUrl);
+  };
+
+  audio.preload = 'metadata';
+  audio.onloadedmetadata = () => {
+    const duration = audio.duration;
+    cleanup();
+    if (Number.isFinite(duration) && duration > 0) {
+      resolve(Math.round(duration));
+    } else {
+      reject(new Error('Audio duration is unavailable'));
+    }
+  };
+  audio.onerror = () => {
+    cleanup();
+    reject(new Error('Audio metadata could not be read'));
+  };
+  audio.src = objectUrl;
+});
+
 const fieldClass =
   'w-full rounded-lg border border-[#41464b] bg-[#191c1f] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none';
 const buttonClass =
@@ -65,12 +91,14 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     trackFile: 'ملف المقطع',
     previewFile: 'ملف المعاينة', addTrack: 'إضافة مقطع', adding: 'جارٍ الإضافة...', track: 'المقطع',
     genres: 'الأنواع الموسيقية', genresHint: 'اختر نوعًا واحدًا أو أكثر', tempo: 'الإيقاع',
-    tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل الاسم والنوع والإيقاع',
+    tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل الاسم والمدة والنوع والإيقاع',
     trackTitle: 'اسم الأغنية', emptyTrackTitle: 'أدخل اسمًا للأغنية.',
+    trackDuration: 'مدة الأغنية الكاملة (بالثواني)', invalidTrackDuration: 'أدخل مدة صحيحة بالثواني.',
     operations: 'الإجراءات', noTracks: 'لا توجد مقاطع بعد.', adminAccount: 'حساب المسؤول', addTrackToAlbum: 'إضافة أغنية', paid: 'مدفوع',
     settingsDescription: 'تتم إدارة إعدادات البريد الإلكتروني والتخزين من متغيرات بيئة الخادم لأسباب أمنية، ولا تظهر هنا.',
     invalidPrice: 'يجب أن يكون سعر المقطع رقمًا صالحًا أكبر من صفر.',
     requiredTrackFiles: 'ملف المقطع وملف المعاينة مطلوبان.',
+    trackDurationError: 'تعذر قراءة مدة ملف الأغنية الكامل. تحقق من الملف ثم أعد المحاولة.',
     paidTrackFields: 'السعر ومعرّف خطة Whop مطلوبان للمقاطع المدفوعة.',
     paidPlanRequired: 'أدخل معرّف خطة Whop مثل plan_... للمقطع المدفوع.',
     deleteAlbumConfirm: (title) => `هل تريد حذف الألبوم "${title}"؟ ستبقى المقاطع كإصدارات منفردة.`,
@@ -101,12 +129,14 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     trackFile: 'Track file',
     previewFile: 'Preview file', addTrack: 'Add track', adding: 'Adding...', track: 'Track',
     genres: 'Genres', genresHint: 'Choose one or more genres', tempo: 'Tempo',
-    tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit title, genres and tempo',
+    tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit title, duration, genres and tempo',
     trackTitle: 'Track title', emptyTrackTitle: 'Enter a track title.',
+    trackDuration: 'Full track duration (seconds)', invalidTrackDuration: 'Enter a valid duration in seconds.',
     operations: 'Actions', noTracks: 'No tracks yet.', adminAccount: 'Administrator account', addTrackToAlbum: 'Add song', paid: 'Paid',
     settingsDescription: 'Email and storage settings are managed through server environment variables for security and are not displayed here.',
     invalidPrice: 'Track price must be a valid number greater than zero.',
     requiredTrackFiles: 'Track and preview files are required.',
+    trackDurationError: 'Could not read the full track duration. Check the audio file and try again.',
     paidTrackFields: 'Paid tracks require a price and Whop plan ID.',
     paidPlanRequired: 'Enter the Whop plan ID (plan_...) for this paid track.',
     deleteAlbumConfirm: (title) => `Delete album "${title}"? Its tracks will remain as singles.`,
@@ -281,6 +311,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
         whop_plan_id: String(track.whop_plan_id || ''),
         genres: [...(track.genres || [])],
         tempo: track.tempo == null ? '' : String(track.tempo),
+        duration: track.duration == null ? '' : String(track.duration),
         ...current[track.id],
         [key]: value,
       },
@@ -295,6 +326,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       whop_plan_id: String(track.whop_plan_id || ''),
       genres: [...(track.genres || [])],
       tempo: track.tempo == null ? '' : String(track.tempo),
+      duration: track.duration == null ? '' : String(track.duration),
     };
     if (!draft.title.trim()) {
       setError(t.emptyTrackTitle);
@@ -317,6 +349,11 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       setNotice('');
       return;
     }
+    if (draft.duration && (!Number.isInteger(Number(draft.duration)) || Number(draft.duration) < 1 || Number(draft.duration) > 86400)) {
+      setError(t.invalidTrackDuration);
+      setNotice('');
+      return;
+    }
     setSavingKey(`track-${track.id}`);
     setError('');
     setNotice('');
@@ -328,6 +365,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
         whop_plan_id: draft.whop_plan_id.trim() || null,
         genres: draft.genres,
         tempo: draft.tempo ? Number(draft.tempo) : null,
+        duration: draft.duration ? Number(draft.duration) : null,
       });
       updateTrack(response.data);
       setNotice(t.trackUpdated);
@@ -376,12 +414,20 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     setError('');
     setNotice('');
     try {
+      let duration;
+      try {
+        duration = await readAudioDuration(trackForm.track_file);
+      } catch {
+        setError(t.trackDurationError);
+        return;
+      }
       const data = new FormData();
       data.append('title', trackForm.title);
       data.append('artist', trackForm.artist);
       data.append('category', trackForm.category);
       data.append('price', trackForm.is_free ? '0' : trackForm.price);
       data.append('is_free', String(trackForm.is_free));
+      data.append('duration', String(duration));
       trackForm.genres.forEach((genre) => data.append('genres', genre));
       if (trackForm.tempo) data.append('tempo', trackForm.tempo);
       if (!trackForm.is_free) {
@@ -624,6 +670,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                 whop_plan_id: String(track.whop_plan_id || ''),
                                 genres: [...(track.genres || [])],
                                 tempo: track.tempo == null ? '' : String(track.tempo),
+                                duration: track.duration == null ? '' : String(track.duration),
                               };
                               return <tr key={track.id} className="bg-slate-950">
                                 <td className="px-4 py-3">
@@ -641,6 +688,19 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                           className={`${fieldClass} mt-2`}
                                           value={draft.title}
                                           onChange={(event) => updateTrackDraft(track, 'title', event.target.value)}
+                                        />
+                                      </label>
+                                      <label className="block text-xs font-semibold text-slate-400">{t.trackDuration}
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          max="86400"
+                                          step="1"
+                                          inputMode="numeric"
+                                          aria-label={`${track.title} ${t.trackDuration}`}
+                                          className={`${fieldClass} mt-2`}
+                                          value={draft.duration}
+                                          onChange={(event) => updateTrackDraft(track, 'duration', event.target.value)}
                                         />
                                       </label>
                                       <label className="block text-xs font-semibold text-slate-400">{t.tempo}

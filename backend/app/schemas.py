@@ -174,6 +174,7 @@ class TrackCreate(DTO):
     category: str = "edit"
     genres: list[str] = Field(default_factory=list, max_length=len(TRACK_GENRES))
     tempo: int | None = Field(default=None, ge=30, le=300)
+    duration: int | None = Field(default=None, ge=1, le=86400)
 
     @field_validator('title', 'artist')
     @classmethod
@@ -261,6 +262,7 @@ class TrackUpdate(DTO):
     whop_plan_id: str | None = Field(default=None, max_length=255)
     genres: list[str] | None = Field(default=None, max_length=len(TRACK_GENRES))
     tempo: int | None = Field(default=None, ge=30, le=300)
+    duration: int | None = Field(default=None, ge=1, le=86400)
 
     @field_validator('title', 'artist')
     @classmethod
@@ -355,6 +357,7 @@ class TrackResponse(DTO):
     whop_plan_id: str | None = None
     genres: list[str] = Field(default_factory=list)
     tempo: int | None = None
+    duration: int | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True, extra="forbid")
