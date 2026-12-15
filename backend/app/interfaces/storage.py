@@ -16,3 +16,7 @@ class BaseStorageService(ABC):
     @abstractmethod
     def delete_file(self, object_key: str) -> None:
         """Delete a stored object."""
+
+    async def read_file(self, object_key: str) -> bytes:
+        """Read a private stored object for trusted server-side processing."""
+        raise NotImplementedError("This storage adapter does not support file reads")

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
+from mutagen import File as MutagenFile
 from fastapi import Request, HTTPException, status
 
 
@@ -33,6 +34,15 @@ def build_storage_name(filename: str) -> str:
     stem = Path(safe_name).stem or "upload"
     stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem).strip("._-") or "upload"
     return f"{stem}-{uuid4().hex}{suffix}"
+
+
+def read_audio_duration(content: bytes) -> int | None:
+    """Return rounded audio duration in seconds when the format is supported."""
+    audio = MutagenFile(io.BytesIO(content))
+    duration = getattr(getattr(audio, "info", None), "length", None)
+    if duration is None or not isinstance(duration, (int, float)) or duration <= 0:
+        return None
+    return max(1, round(duration))
 
 
 def validate_upload_data(

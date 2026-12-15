@@ -1,3 +1,6 @@
+import logging
+
+from mutagen import MutagenError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
@@ -17,6 +20,7 @@ from ..utils import (
     MAX_TRACK_UPLOAD_BYTES,
     is_r2_object_key,
     normalize_media_url,
+    read_audio_duration,
     resolve_uploaded_file_path,
     validate_upload_data,
     validate_upload_file,
@@ -24,6 +28,7 @@ from ..utils import (
 from .dependencies import require_admin
 
 router = APIRouter(prefix="/tracks", tags=["tracks"])
+logger = logging.getLogger(__name__)
 
 
 def _track_response(track: Track) -> schemas.TrackResponse:
@@ -69,6 +74,42 @@ async def create_track(
 ) -> Track:
     require_admin(current_user)
     return await track_service.create_track(session, track)
+
+
+@router.post("/backfill-durations")
+async def backfill_track_durations(
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+    storage_service: BaseStorageService = Depends(get_storage_service),
+) -> dict[str, int | list[int]]:
+    require_admin(current_user)
+    result = await session.execute(
+        select(Track).where(Track.duration.is_(None))
+    )
+    tracks = list(result.scalars().all())
+    updated = 0
+    failed_track_ids: list[int] = []
+
+    for track in tracks:
+        try:
+            content = await storage_service.read_file(track.full_file_path)
+            duration = read_audio_duration(content)
+        except (HTTPException, MutagenError, OSError, ValueError, EOFError):
+            logger.warning("Could not read audio duration for track id=%s", track.id)
+            failed_track_ids.append(track.id)
+            continue
+
+        if duration is None:
+            logger.warning("Audio duration metadata unavailable for track id=%s", track.id)
+            failed_track_ids.append(track.id)
+            continue
+
+        track.duration = duration
+        updated += 1
+
+    if updated:
+        await session.commit()
+    return {"updated_count": updated, "failed_track_ids": failed_track_ids}
 
 
 @router.post("/upload", response_model=schemas.TrackResponse)
@@ -130,6 +171,10 @@ async def upload_track(
             MAX_TRACK_UPLOAD_BYTES,
             "Track file",
         )
+        try:
+            duration = read_audio_duration(track_content) or duration
+        except (MutagenError, OSError, ValueError, EOFError):
+            logger.warning("Could not read duration metadata from uploaded audio")
         validate_upload_data(
             preview_file.filename,
             len(preview_content),

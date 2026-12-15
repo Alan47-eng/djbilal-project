@@ -15,6 +15,8 @@ from ..utils import UPLOAD_ROOT
 class S3Client(Protocol):
     def upload_fileobj(self, file_obj: BinaryIO, bucket: str, key: str) -> None: ...
 
+    def download_fileobj(self, bucket: str, key: str, file_obj: BinaryIO) -> None: ...
+
     def generate_presigned_url(
         self,
         client_method: str,
@@ -169,6 +171,56 @@ class R2StorageService(BaseStorageService):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to generate presigned download URL: {exc}",
             ) from exc
+
+    async def read_file(self, object_key: str) -> bytes:
+        config = self.get_config()
+        normalized_key = object_key.strip()
+        if normalized_key.startswith("/media/"):
+            normalized_key = normalized_key[len("/media/"):]
+        normalized_key = normalized_key.lstrip("/")
+        if not normalized_key.startswith("tracks/") or ".." in Path(normalized_key).parts:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid track file key",
+            )
+
+        client = self._client()
+        if client is None:
+            local_path = (UPLOAD_ROOT / normalized_key).resolve()
+            upload_root = UPLOAD_ROOT.resolve()
+            if not local_path.is_relative_to(upload_root):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid track file key",
+                )
+            try:
+                return await run_in_threadpool(local_path.read_bytes)
+            except OSError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Track file is unavailable in local storage",
+                ) from exc
+
+        bucket_name = config.get("bucket_name")
+        if not bucket_name:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="R2 bucket is not configured",
+            )
+        content = io.BytesIO()
+        try:
+            await run_in_threadpool(
+                client.download_fileobj,
+                bucket_name,
+                normalized_key,
+                content,
+            )
+        except (BotoCoreError, ClientError, OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Track file could not be read from private storage",
+            ) from exc
+        return content.getvalue()
 
     def delete_file(self, object_key: str) -> None:
         config = self.get_config()

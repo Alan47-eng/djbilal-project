@@ -8,6 +8,7 @@ import {
   Users,
   X,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -94,6 +95,10 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل الاسم والمدة والنوع والإيقاع',
     trackTitle: 'اسم الأغنية', emptyTrackTitle: 'أدخل اسمًا للأغنية.',
     trackDuration: 'مدة الأغنية الكاملة (بالثواني)', invalidTrackDuration: 'أدخل مدة صحيحة بالثواني.',
+    fillMissingDurations: 'استخراج مدة الملفات الحالية',
+    missingDurationCount: (count) => `${count} مقطع بلا مدة محفوظة`,
+    durationBackfillComplete: (count) => `تم تحديث مدة ${count} مقطع.`,
+    durationBackfillPartial: (ids) => `تعذر قراءة مدة المقاطع: ${ids.join('، ')}. يمكنك إدخالها يدويًا من تفاصيل كل مقطع.`,
     operations: 'الإجراءات', noTracks: 'لا توجد مقاطع بعد.', adminAccount: 'حساب المسؤول', addTrackToAlbum: 'إضافة أغنية', paid: 'مدفوع',
     settingsDescription: 'تتم إدارة إعدادات البريد الإلكتروني والتخزين من متغيرات بيئة الخادم لأسباب أمنية، ولا تظهر هنا.',
     invalidPrice: 'يجب أن يكون سعر المقطع رقمًا صالحًا أكبر من صفر.',
@@ -132,6 +137,10 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit title, duration, genres and tempo',
     trackTitle: 'Track title', emptyTrackTitle: 'Enter a track title.',
     trackDuration: 'Full track duration (seconds)', invalidTrackDuration: 'Enter a valid duration in seconds.',
+    fillMissingDurations: 'Read durations from existing audio files',
+    missingDurationCount: (count) => `${count} track(s) missing a saved duration`,
+    durationBackfillComplete: (count) => `Updated durations for ${count} track(s).`,
+    durationBackfillPartial: (ids) => `Could not read duration for track IDs: ${ids.join(', ')}. You can enter them manually in each track's details.`,
     operations: 'Actions', noTracks: 'No tracks yet.', adminAccount: 'Administrator account', addTrackToAlbum: 'Add song', paid: 'Paid',
     settingsDescription: 'Email and storage settings are managed through server environment variables for security and are not displayed here.',
     invalidPrice: 'Track price must be a valid number greater than zero.',
@@ -392,6 +401,24 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     }
   };
 
+  const fillMissingTrackDurations = async () => {
+    setSavingKey('track-durations');
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.post('/tracks/backfill-durations');
+      await fetchTracks();
+      const completion = t.durationBackfillComplete(data.updated_count);
+      setNotice(data.failed_track_ids.length
+        ? `${completion} ${t.durationBackfillPartial(data.failed_track_ids)}`
+        : completion);
+    } catch (requestError) {
+      showError(requestError, t.trackUpdateError);
+    } finally {
+      setSavingKey('');
+    }
+  };
+
   const submitTrack = async (event) => {
     event.preventDefault();
     if (!trackForm.track_file || !trackForm.preview_file) {
@@ -604,6 +631,20 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
 
                 {tab === 'tracks' && (
                   <div className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#41464b] bg-[#202427] px-4 py-3">
+                      <p className="text-sm text-slate-300">
+                        {t.missingDurationCount(tracks.filter((track) => !track.duration).length)}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={savingKey === 'track-durations' || !tracks.some((track) => !track.duration)}
+                        onClick={() => void fillMissingTrackDurations()}
+                        className={`${buttonClass} border border-[#c8644b]/40 bg-[#c8644b]/10 text-[#e2a18e] hover:bg-[#c8644b]/20`}
+                      >
+                        <RefreshCw size={15} className={savingKey === 'track-durations' ? 'animate-spin' : ''} />
+                        {t.fillMissingDurations}
+                      </button>
+                    </div>
                     <form onSubmit={submitTrack} className="grid gap-3 rounded-xl border border-[#41423c] bg-[#252622] p-4 sm:grid-cols-2 lg:grid-cols-3">
                       <label className="text-xs font-semibold text-slate-400">{t.trackName}<input className={`${fieldClass} mt-2`} required value={trackForm.title} onChange={(event) => setTrackForm({ ...trackForm, title: event.target.value })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.artist}<input className={`${fieldClass} mt-2`} required value={trackForm.artist} onChange={(event) => setTrackForm({ ...trackForm, artist: event.target.value })} /></label>

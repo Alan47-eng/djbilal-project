@@ -1,10 +1,14 @@
+import io
 import pytest
+import struct
+import wave
 from datetime import datetime
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.schemas import TrackCreate, TrackResponse, TrackUpdate, calculate_discounted_price
 from app.services import TrackService
+from app.utils import read_audio_duration
 
 
 class TestTrackCreate:
@@ -302,6 +306,16 @@ class TestTrackUpdate:
 
         with pytest.raises(ValidationError):
             TrackUpdate(duration=86401)
+
+    def test_audio_duration_is_read_from_full_audio_metadata(self):
+        audio_file = io.BytesIO()
+        with wave.open(audio_file, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(8000)
+            wav.writeframes(struct.pack("<h", 0) * 16000)
+
+        assert read_audio_duration(audio_file.getvalue()) == 2
 
     def test_track_update_accepts_genres_and_can_clear_them(self):
         update = TrackUpdate(genres=["Dabke Remix", "English But Oriental"], tempo=132)
