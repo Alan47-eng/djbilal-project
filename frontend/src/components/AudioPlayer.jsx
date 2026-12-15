@@ -15,36 +15,46 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
     playbackError: lang === 'ar' ? 'تعذر تشغيل المعاينة. حاول مرة أخرى.' : 'Preview could not be played. Please try again.',
     loadError: lang === 'ar' ? 'تعذر تحميل ملف المعاينة.' : 'Preview file could not be loaded.',
     selectTrack: lang === 'ar' ? 'اختر تراكًا للمعاينة' : 'Select a track to preview',
+    seek: lang === 'ar' ? 'تقديم أو إرجاع المعاينة' : 'Seek preview',
+    play: lang === 'ar' ? 'تشغيل' : 'Play',
+    pause: lang === 'ar' ? 'إيقاف مؤقت' : 'Pause',
+    mute: lang === 'ar' ? 'كتم الصوت' : 'Mute',
+    unmute: lang === 'ar' ? 'إلغاء كتم الصوت' : 'Unmute',
   };
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio) return undefined;
 
-    const handleLoadedMetadata = () => {
-      setDuration(audio.duration);
+    const updateDuration = () => {
+      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
     };
+    const updateTime = () => setCurrentTime(audio.currentTime);
 
-    const handleTimeUpdate = () => {
-      setCurrentTime(audio.currentTime);
-    };
-
-    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-    audio.addEventListener('timeupdate', handleTimeUpdate);
+    audio.addEventListener('loadedmetadata', updateDuration);
+    audio.addEventListener('durationchange', updateDuration);
+    audio.addEventListener('timeupdate', updateTime);
 
     return () => {
-      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-      audio.removeEventListener('timeupdate', handleTimeUpdate);
+      audio.removeEventListener('loadedmetadata', updateDuration);
+      audio.removeEventListener('durationchange', updateDuration);
+      audio.removeEventListener('timeupdate', updateTime);
     };
   }, []);
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !track) return;
-
+    if (!audio) return;
+    audio.pause();
     audio.currentTime = 0;
     setCurrentTime(0);
+    setDuration(0);
     setPlaybackError(null);
+  }, [track?.id, track?.preview_url]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !track) return;
 
     if (isPlaying) {
       audio.play().catch(() => {
@@ -54,7 +64,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
     } else {
       audio.pause();
     }
-  }, [isPlaying, track]);
+  }, [isPlaying, track?.id, track?.preview_url]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -62,17 +72,8 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
     }
   }, [volume, isMuted]);
 
-  const handleProgressClick = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const percentage = (e.clientX - rect.left) / rect.width;
-    const newTime = percentage * duration;
-    if (audioRef.current) {
-      audioRef.current.currentTime = newTime;
-    }
-  };
-
   const formatTime = (seconds) => {
-    if (!seconds || isNaN(seconds)) return '0:00';
+    if (!seconds || Number.isNaN(seconds)) return '0:00';
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
@@ -86,36 +87,47 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
     );
   }
 
+  const progress = duration ? (currentTime / duration) * 100 : 0;
+
   return (
     <div
       className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#222321] shadow-xl shadow-black/30"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      {/* Progress Bar */}
-      <div
-        onClick={handleProgressClick}
-        className="h-1 cursor-pointer bg-slate-700 transition-all duration-200 hover:h-1.5"
+      <input
+        type="range"
+        min="0"
+        max={duration || 0}
+        step="0.1"
+        value={Math.min(currentTime, duration || 0)}
+        onChange={(event) => {
+          const nextTime = Number(event.target.value);
+          if (audioRef.current && Number.isFinite(nextTime)) {
+            audioRef.current.currentTime = nextTime;
+            setCurrentTime(nextTime);
+          }
+        }}
+        disabled={!duration}
+        aria-label={t.seek}
+        className="block h-1 w-full cursor-pointer appearance-none disabled:cursor-default"
         style={{
-          background: `linear-gradient(to right, #ed5b38 0%, #ed5b38 ${
-            duration ? (currentTime / duration) * 100 : 0
-          }%, #475569 ${duration ? (currentTime / duration) * 100 : 0}%, #475569 100%)`,
+          background: `linear-gradient(to right, #ed5b38 0%, #ed5b38 ${progress}%, #475569 ${progress}%, #475569 100%)`,
+          accentColor: '#ed5b38',
         }}
       />
 
-      {/* Player Content */}
       <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-4">
-        {/* Track Info */}
-        <div className="w-full sm:flex-1 min-w-0">
-          <h4 className="text-white font-semibold truncate">{track.title}</h4>
-          <p className="text-slate-400 text-sm truncate">{track.artist}</p>
+        <div className="w-full min-w-0 sm:flex-1">
+          <h4 className="truncate font-semibold text-white">{track.title}</h4>
+          <p className="truncate text-sm text-slate-400">{track.artist}</p>
         </div>
 
-        {/* Controls */}
         <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start sm:gap-4">
-          {/* Play/Pause Button */}
           <button
+            type="button"
             onClick={() => onPlayPause(!isPlaying)}
-            className="bg-violet-600 hover:bg-violet-700 text-white p-3 rounded-full transition-colors duration-200 flex-shrink-0"
+            aria-label={isPlaying ? t.pause : t.play}
+            className="flex-shrink-0 rounded-full bg-violet-600 p-3 text-white transition-colors duration-200 hover:bg-violet-700"
           >
             {isPlaying ? (
               <Pause size={20} fill="currentColor" />
@@ -124,16 +136,16 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
             )}
           </button>
 
-          {/* Time Display */}
-          <div className="text-slate-300 text-xs sm:text-sm whitespace-nowrap">
+          <div className="whitespace-nowrap text-xs text-slate-300 sm:text-sm">
             {formatTime(currentTime)} / {formatTime(duration)}
           </div>
 
-          {/* Volume Control */}
-          <div className="hidden sm:flex items-center gap-2">
+          <div className="hidden items-center gap-2 sm:flex">
             <button
+              type="button"
               onClick={() => setIsMuted(!isMuted)}
-              className="text-slate-400 hover:text-white transition-colors"
+              aria-label={isMuted || volume === 0 ? t.unmute : t.mute}
+              className="text-slate-400 transition-colors hover:text-white"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX size={20} />
@@ -146,34 +158,26 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
               min="0"
               max="100"
               value={isMuted ? 0 : volume * 100}
-              onChange={(e) => {
-                const newVolume = parseInt(e.target.value) / 100;
+              onChange={(event) => {
+                const newVolume = parseInt(event.target.value, 10) / 100;
                 setVolume(newVolume);
                 setIsMuted(newVolume === 0);
               }}
-              className="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-violet-600"
+              aria-label={t.mute}
+              className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-slate-700 accent-violet-600"
             />
           </div>
         </div>
       </div>
+
       {playbackError && (
         <div className="px-6 pb-3 text-sm text-red-300">{playbackError}</div>
       )}
 
-      {/* Hidden Audio Element */}
       <audio
-        key={track?.id}
         ref={audioRef}
-        src={resolveAssetUrl(track?.preview_url)}
-        autoPlay={isPlaying}
+        src={resolveAssetUrl(track.preview_url)}
         preload="metadata"
-        onCanPlay={() => {
-          if (!isPlaying || !audioRef.current) return;
-          audioRef.current.play().catch(() => {
-            setPlaybackError(t.playbackError);
-            onPlayPause(false);
-          });
-        }}
         onError={() => {
           setPlaybackError(t.loadError);
           onPlayPause(false);

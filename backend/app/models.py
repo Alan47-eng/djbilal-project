@@ -91,7 +91,9 @@ class Order(Base):
     )
 
     id = Column(Integer, primary_key=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    guest_email = Column(String(255), nullable=True)
+    guest_email_sent_at = Column(DateTime(timezone=True), nullable=True)
     platform_order_id = Column(String(255), nullable=False, unique=True)
     total_amount_minor = Column(BigInteger, nullable=False)
     currency = Column(SmallInteger, nullable=False)

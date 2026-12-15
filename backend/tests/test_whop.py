@@ -16,6 +16,7 @@ from app.database import get_session
 from app.main import app
 from app.models import Base, CartItem, Order, OrderItem, Purchase, Track, User
 from app.rate_limit import limiter
+from app.routers import whop as whop_router
 from app.routers.whop import verify_whop_signature
 
 
@@ -174,6 +175,119 @@ async def test_checkout_creates_order_using_server_configured_plans(whop_client)
         ).all()
         assert order.total_amount_minor == 550
         assert len(items) == 2
+
+
+@pytest.mark.asyncio
+async def test_guest_checkout_email_token_and_webhook_download_delivery(
+    whop_client, monkeypatch, tmp_path
+):
+    client, session_factory = whop_client
+    sent_emails = []
+    monkeypatch.setattr(
+        whop_router.emailer,
+        "send_guest_download_email",
+        lambda email, order_id, token: sent_emails.append((email, order_id, token)),
+    )
+    order_response = await client.post(
+        "/api/v1/whop/guest/orders",
+        json={"track_ids": [1], "email": "guest@example.com"},
+    )
+    assert order_response.status_code == 200
+    payload = order_response.json()
+    order_id = payload["order_id"]
+    token = payload["guest_access_token"]
+    assert token
+
+    pending_status = await client.get(
+        f"/api/v1/whop/guest/orders/{order_id}",
+        params={"token": token},
+    )
+    assert pending_status.status_code == 200
+    assert pending_status.json()["items"] == []
+    pending_download = await client.get(
+        f"/api/v1/whop/guest/orders/{order_id}/tracks/1/download",
+        params={"token": token},
+    )
+    assert pending_download.status_code == 409
+    denied_status = await client.get(
+        f"/api/v1/whop/guest/orders/{order_id}",
+        params={"token": "invalid"},
+    )
+    assert denied_status.status_code == 404
+
+    secret = "whsec_" + base64.b64encode(b"whop-webhook-test-key").decode()
+    monkeypatch.setenv("WHOP_WEBHOOK_SECRET", secret)
+    body = json.dumps(
+        {
+            "type": "payment.succeeded",
+            "data": {
+                "id": "pay_guest-test",
+                "metadata": {"order_id": order_id},
+                "total": {
+                    "amount": "2.50",
+                    "currency": "usd",
+                    "decimals": 2,
+                    "display_decimals": 2,
+                },
+                "currency": "usd",
+                "line_items": [{"variant_id": "plan_test1", "quantity": 1}],
+            },
+        },
+        separators=(",", ":"),
+    ).encode()
+    webhook_id = "event-guest-test"
+    timestamp = str(int(time.time()))
+    headers = {
+        "webhook-id": webhook_id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": _signature(secret, webhook_id, timestamp, body),
+    }
+
+    for _ in range(2):
+        response = await client.post(
+            "/api/v1/webhooks/whop",
+            content=body,
+            headers=headers,
+        )
+        assert response.status_code == 200
+
+    async with session_factory() as session:
+        order = await session.scalar(
+            select(Order).where(Order.platform_order_id == order_id)
+        )
+        purchases = (await session.scalars(select(Purchase))).all()
+        assert order.status == "success"
+        assert order.user_id is None
+        assert order.guest_email == "guest@example.com"
+        assert order.guest_email_sent_at is not None
+        assert purchases == []
+    assert sent_emails == [("guest@example.com", order_id, token)]
+
+    completed_status = await client.get(
+        f"/api/v1/whop/guest/orders/{order_id}",
+        params={"token": token},
+    )
+    assert completed_status.status_code == 200
+    assert completed_status.json()["items"][0]["id"] == 1
+    assert f"token={token}" in completed_status.json()["items"][0]["download_url"]
+    wrong_track_download = await client.get(
+        f"/api/v1/whop/guest/orders/{order_id}/tracks/2/download",
+        params={"token": token},
+    )
+    assert wrong_track_download.status_code == 404
+    track_file = tmp_path / "purchased.mp3"
+    track_file.write_bytes(b"audio")
+    monkeypatch.setattr(
+        whop_router,
+        "resolve_uploaded_file_path",
+        lambda _path, _folder: track_file,
+    )
+    file_response = await client.get(
+        f"/api/v1/whop/guest/orders/{order_id}/tracks/1/download-file",
+        params={"token": token},
+    )
+    assert file_response.status_code == 200
+    assert file_response.content == b"audio"
 
 
 @pytest.mark.asyncio

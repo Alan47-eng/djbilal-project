@@ -5,6 +5,7 @@ import { TrackProvider, useTracks } from './context/TrackContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import TrackCard from './components/TrackCard';
 import AudioPlayer from './components/AudioPlayer';
+import AlbumTrackList from './components/AlbumTrackList';
 import AuthModal from './components/AuthModal';
 import AdminDrawer from './components/AdminDrawer';
 import AboutSection from './components/AboutSection';
@@ -54,6 +55,7 @@ function AppContent() {
   const [checkoutOrder, setCheckoutOrder] = useState(null);
   const [cartLoading, setCartLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
   const [cartSyncedUserId, setCartSyncedUserId] = useState(null);
   const [cartSyncError, setCartSyncError] = useState('');
   const cartRef = useRef(cart);
@@ -65,6 +67,9 @@ function AppContent() {
   const [purchasesRefreshKey, setPurchasesRefreshKey] = useState(0);
   const [whopOrderId] = useState(
     () => new URLSearchParams(window.location.search).get('whop_order') || ''
+  );
+  const [whopGuestToken] = useState(
+    () => new URLSearchParams(window.location.search).get('guest_token') || ''
   );
   const [whopOrder, setWhopOrder] = useState(null);
   const [whopOrderLoading, setWhopOrderLoading] = useState(false);
@@ -116,6 +121,9 @@ function AppContent() {
     checkout: lang === 'ar' ? 'المتابعة للدفع' : 'Continue to checkout',
     close: lang === 'ar' ? 'إغلاق' : 'Close',
     signInToCheckout: lang === 'ar' ? 'سجّل الدخول للمتابعة إلى الدفع.' : 'Sign in to continue to checkout.',
+    guestEmail: lang === 'ar' ? 'البريد الإلكتروني لاستلام رابط التنزيل' : 'Email for your download link',
+    guestEmailRequired: lang === 'ar' ? 'أدخل بريدك الإلكتروني للمتابعة.' : 'Enter your email to continue.',
+    guestEmailHelp: lang === 'ar' ? 'سنرسل رابط التنزيل إلى هذا البريد بعد تأكيد الدفع.' : 'We will email your download link after payment is confirmed.',
     checkoutStartFailed: lang === 'ar' ? 'تعذر بدء الدفع.' : 'Could not start checkout.',
     creatingCheckout: lang === 'ar' ? 'جارٍ تجهيز الدفع...' : 'Preparing checkout...',
     orderTitle: lang === 'ar' ? 'حالة الطلب' : 'Order status',
@@ -285,7 +293,7 @@ function AppContent() {
     }
   }, [whopOrder?.status]);
   useEffect(() => {
-    if (!whopOrderId || authLoading || !user) return undefined;
+    if (!whopOrderId || authLoading || (!user && !whopGuestToken)) return undefined;
     let cancelled = false;
     let timeoutId;
     let attempts = 0;
@@ -295,8 +303,12 @@ function AppContent() {
     const fetchOrder = async () => {
       setWhopOrderLoading(true);
       try {
+        const orderPath = whopGuestToken
+          ? `/api/v1/whop/guest/orders/${encodeURIComponent(String(whopOrderId))}`
+          : `/api/v1/whop/orders/${encodeURIComponent(String(whopOrderId))}`;
         const response = await api.get(
-          `/api/v1/whop/orders/${encodeURIComponent(String(whopOrderId))}`
+          orderPath,
+          whopGuestToken ? { params: { token: whopGuestToken } } : undefined
         );
         if (cancelled) return;
         setWhopOrder(response.data);
@@ -322,7 +334,7 @@ function AppContent() {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [whopOrderId, user?.id, authLoading, whopOrderRefreshKey, lang]);
+  }, [whopOrderId, whopGuestToken, user?.id, authLoading, whopOrderRefreshKey, lang]);
   useEffect(() => {
     let cancelled = false;
     api.get('/albums')
@@ -348,18 +360,20 @@ function AppContent() {
   };
 
   const beginCheckout = async () => {
-    if (!user) {
-      setCartOpen(false);
-      setAuthModal({ isOpen: true, mode: 'login' });
-      setDownloadError(t.signInToCheckout);
+    if (!user && !guestEmail.trim()) {
+      setCheckoutError(t.guestEmailRequired);
       return;
     }
     setCartLoading(true);
     setCheckoutError('');
     try {
-      const response = await api.post('/api/v1/whop/orders', {
-        track_ids: cart.map((track) => track.id),
-      });
+      const response = await api.post(
+        user ? '/api/v1/whop/orders' : '/api/v1/whop/guest/orders',
+        {
+          track_ids: cart.map((track) => track.id),
+          ...(!user ? { email: guestEmail.trim() } : {}),
+        }
+      );
       setCheckoutOrder(response.data);
     } catch (error) {
       setCheckoutError(getApiErrorMessage(error, t.checkoutStartFailed));
@@ -416,7 +430,7 @@ function AppContent() {
     try {
       setDownloadError(null);
 
-      if (!track.is_free && !user) {
+      if (!track.is_free && !user && !whopGuestToken) {
         setAuthModal({ isOpen: true, mode: 'login' });
         return;
       }
@@ -426,6 +440,8 @@ function AppContent() {
         isFree: track.is_free,
         title: track.title,
         artist: track.artist,
+        guestOrderId: track.guestOrderId || (whopGuestToken ? whopOrderId : undefined),
+        guestAccessToken: track.guestAccessToken || whopGuestToken || undefined,
       });
     } catch (err) {
       setDownloadError(getApiErrorMessage(err, t.downloadFailed));
@@ -577,7 +593,7 @@ function AppContent() {
             <h2 className="font-semibold text-white">{t.orderTitle}</h2>
             {authLoading || (whopOrderLoading && !whopOrder) ? (
               <p className="mt-2 text-sm text-slate-300">{t.orderLoading}</p>
-            ) : !user ? (
+            ) : !user && !whopGuestToken ? (
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <p className="text-sm text-slate-300">{t.orderSignIn}</p>
                 <button
@@ -611,7 +627,12 @@ function AppContent() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleDownloadTrack({ ...track, is_free: false })}
+                          onClick={() => handleDownloadTrack({
+                            ...track,
+                            is_free: false,
+                            guestOrderId: whopGuestToken ? whopOrderId : undefined,
+                            guestAccessToken: whopGuestToken || undefined,
+                          })}
                           className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600"
                         >
                           {t.downloadTrack}
@@ -808,9 +829,21 @@ function AppContent() {
                           )}
                         </div>
                       </div>
-                      {hasTrackFilters
-                        ? renderTrackGrid(filteredTracks, t.noTrackResults)
-                        : renderTrackGrid(albumTracks, t.noAlbumTracks)}
+                      {hasTrackFilters ? (
+                        renderTrackGrid(filteredTracks, t.noTrackResults)
+                      ) : albumTracks.length === 0 ? (
+                        <div className="rounded-xl border border-white/[0.08] bg-[#1d2023] p-8 text-center text-slate-400">
+                          {t.noAlbumTracks}
+                        </div>
+                      ) : (
+                        <AlbumTrackList
+                          tracks={albumTracks}
+                          onPlay={handlePlayPreview}
+                          onDownload={handleDownloadTrack}
+                          onBuyTrack={addTrackToCart}
+                          inCart={(trackId) => cart.some((item) => item.id === trackId)}
+                        />
+                      )}
                     </>
                   );
                 })() : (
@@ -1019,10 +1052,28 @@ function AppContent() {
             {checkoutOrder ? (
               <WhopCheckout
                 order={checkoutOrder}
-                returnUrl={`${window.location.origin}/?whop_order=${encodeURIComponent(checkoutOrder.order_id)}`}
+                returnUrl={`${window.location.origin}/?whop_order=${encodeURIComponent(checkoutOrder.order_id)}${checkoutOrder.guest_access_token ? `&guest_token=${encodeURIComponent(checkoutOrder.guest_access_token)}` : ''}`}
               />
             ) : cart.length ? (
               <>
+                {!user && (
+                  <div className="mb-4">
+                    <label htmlFor="guest-checkout-email" className="mb-2 block text-sm font-medium text-slate-200">
+                      {t.guestEmail}
+                    </label>
+                    <input
+                      id="guest-checkout-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={guestEmail}
+                      onChange={(event) => setGuestEmail(event.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-[#151719] px-3 py-2.5 text-white outline-none focus:border-[#c8644b]"
+                      placeholder="name@example.com"
+                    />
+                    <p className="mt-1.5 text-xs text-slate-400">{t.guestEmailHelp}</p>
+                  </div>
+                )}
                 <ul className="divide-y divide-white/10">
                   {cart.map((track) => (
                     <li key={track.id} className="flex items-center justify-between gap-4 py-3">
@@ -1056,7 +1107,6 @@ function AppContent() {
                 >
                   {cartLoading ? t.creatingCheckout : t.checkout}
                 </button>
-                {!user && <p className="mt-3 text-center text-sm text-slate-400">{t.signInToCheckout}</p>}
               </>
             ) : (
               <p className="py-10 text-center text-slate-400">{t.emptyCart}</p>

@@ -12,6 +12,7 @@ const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -29,6 +30,7 @@ const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
     fullName: lang === 'ar' ? 'الاسم الكامل' : 'Full Name',
     email: lang === 'ar' ? 'البريد الإلكتروني' : 'Email',
     password: lang === 'ar' ? 'كلمة المرور' : 'Password',
+    rememberMe: lang === 'ar' ? 'أبقني مسجل الدخول' : 'Keep me signed in',
     authFailed: lang === 'ar' ? 'فشل التحقق. حاول مرة أخرى.' : 'Authentication failed. Please try again.',
     wait: lang === 'ar' ? 'يرجى الانتظار...' : 'Please wait...',
     createAccount: lang === 'ar' ? 'إنشاء حساب' : 'Create Account',
@@ -67,7 +69,7 @@ const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
 
     try {
       if (activeTab === 'login') {
-        const result = await login(email, password);
+        const result = await login(email, password, rememberMe);
         if (!result.success) {
           setError(result.error || t.authFailed);
           return;
@@ -327,11 +329,20 @@ const AuthModal = ({ isOpen, initialMode = 'login', onClose, onSuccess }) => {
           </div>
 
           {activeTab === 'login' && (
-            <div className="flex justify-end mt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <label className="inline-flex items-center gap-2 text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-purple-600 focus:ring-purple-500"
+                />
+                {t.rememberMe}
+              </label>
               <button
                 type="button"
                 onClick={requestReset}
-                className="text-sm text-slate-300 hover:text-white underline"
+                className="text-slate-300 underline hover:text-white"
                 disabled={resetLoading}
               >
                 {resetLoading

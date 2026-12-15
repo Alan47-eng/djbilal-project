@@ -86,6 +86,7 @@ class TokenResponse(DTO):
 class LoginRequest(DTO):
     email: EmailStr
     password: str
+    remember_me: bool = False
 
 
 class PasswordResetRequest(DTO):
@@ -380,6 +381,10 @@ class CheckoutOrderCreate(DTO):
         return values
 
 
+class GuestCheckoutOrderCreate(CheckoutOrderCreate):
+    email: EmailStr
+
+
 class CheckoutItem(DTO):
     plan: str
     quantity: int = 1
@@ -388,6 +393,7 @@ class CheckoutItem(DTO):
 class CheckoutOrderResponse(DTO):
     order_id: str
     items: list[CheckoutItem]
+    guest_access_token: str | None = None
 
 
 class CartUpdate(DTO):
@@ -419,6 +425,7 @@ class WhopOrderTrack(DTO):
     id: int
     title: str
     artist: str
+    download_url: str | None = None
 
 
 WhopOrderState = Literal["pending", "paid_pending_delivery", "success", "failed"]

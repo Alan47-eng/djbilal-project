@@ -267,6 +267,40 @@ class TestPasswordHashing:
         assert auth.verify_password(password, hash2) is True
 
 
+class TestRememberMeLogin:
+    @pytest.mark.asyncio
+    async def test_login_uses_short_session_by_default(self, client, test_db):
+        _, AsyncSessionLocal = test_db
+        async with AsyncSessionLocal() as session:
+            await create_user_record(session, "short-session@example.com", "password123")
+
+        response = await client.post(
+            "/login",
+            json={"email": "short-session@example.com", "password": "password123"},
+        )
+
+        assert response.status_code == 200
+        assert "max-age=1800" in response.headers["set-cookie"].lower()
+
+    @pytest.mark.asyncio
+    async def test_remember_me_extends_login_session(self, client, test_db):
+        _, AsyncSessionLocal = test_db
+        async with AsyncSessionLocal() as session:
+            await create_user_record(session, "remember-me@example.com", "password123")
+
+        response = await client.post(
+            "/login",
+            json={
+                "email": "remember-me@example.com",
+                "password": "password123",
+                "remember_me": True,
+            },
+        )
+
+        assert response.status_code == 200
+        assert "max-age=2592000" in response.headers["set-cookie"].lower()
+
+
 class TestJWTToken:
     """Test JWT token creation and decoding"""
     

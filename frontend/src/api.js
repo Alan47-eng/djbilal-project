@@ -4,16 +4,19 @@ const AUTH_TOKEN_KEY = 'djbilal_auth_token';
 
 export const getAuthToken = () => {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem(AUTH_TOKEN_KEY);
+  return localStorage.getItem(AUTH_TOKEN_KEY)
+    || sessionStorage.getItem(AUTH_TOKEN_KEY);
 };
 
-export const setAuthToken = (token) => {
+export const setAuthToken = (token, rememberMe = false) => {
   if (typeof window === 'undefined') return;
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  sessionStorage.removeItem(AUTH_TOKEN_KEY);
   if (token) {
-    localStorage.setItem(AUTH_TOKEN_KEY, token);
+    const storage = rememberMe ? localStorage : sessionStorage;
+    storage.setItem(AUTH_TOKEN_KEY, token);
     return;
   }
-  localStorage.removeItem(AUTH_TOKEN_KEY);
 };
 
 const inferLocalBackendUrl = () => {

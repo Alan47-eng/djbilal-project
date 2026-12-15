@@ -7,21 +7,35 @@ const buildDownloadName = (title, artist, sourceUrl) => {
 };
 
 export async function downloadTrackFile(track) {
-  const fileRoute = track.isFree
+  const isGuestOrder = Boolean(track.guestOrderId && track.guestAccessToken);
+  const guestBasePath = isGuestOrder
+    ? `/api/v1/whop/guest/orders/${encodeURIComponent(track.guestOrderId)}/tracks/${track.id}`
+    : '';
+  const fileRoute = isGuestOrder
+    ? `${guestBasePath}/download-file`
+    : track.isFree
     ? `/tracks/${track.id}/free-download-file`
     : `/tracks/${track.id}/download-file`;
-  const urlRoute = track.isFree
+  const urlRoute = isGuestOrder
+    ? `${guestBasePath}/download`
+    : track.isFree
     ? `/tracks/${track.id}/free-download`
     : `/tracks/${track.id}/download`;
-  const response = await api.get(urlRoute);
+  const config = isGuestOrder ? { params: { token: track.guestAccessToken } } : undefined;
+  const response = await api.get(urlRoute, config);
   const downloadUrl = response.data.download_url;
 
-  if (!downloadUrl.startsWith('/media/')) {
+  if (!downloadUrl.startsWith('/media/') && !downloadUrl.startsWith('/api/v1/')) {
     window.location.assign(resolveAssetUrl(downloadUrl));
     return;
   }
 
-  const fileResponse = await api.get(fileRoute, { responseType: 'blob' });
+  const fileResponse = await api.get(
+    fileRoute,
+    isGuestOrder
+      ? { params: { token: track.guestAccessToken }, responseType: 'blob' }
+      : { responseType: 'blob' }
+  );
   const contentType = fileResponse.headers?.['content-type'] || '';
   if (contentType.includes('text/html')) {
     throw new Error('Received HTML instead of media file');

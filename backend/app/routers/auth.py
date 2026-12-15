@@ -19,6 +19,7 @@ router = APIRouter(tags=["auth"])
 user_service = UserService()
 VERIFICATION_CODE_TTL = timedelta(minutes=15)
 MAX_VERIFICATION_ATTEMPTS = 5
+REMEMBER_ME_TOKEN_TTL = timedelta(days=30)
 
 
 def _verification_code_hash(code: str) -> str:
@@ -169,14 +170,22 @@ async def login(
     session: AsyncSession = Depends(get_session),
 ) -> schemas.TokenResponse:
     user = await user_service.authenticate(session, credentials)
-    access_token = auth.create_access_token(data={"sub": user.email})
+    token_ttl = (
+        REMEMBER_ME_TOKEN_TTL
+        if credentials.remember_me
+        else timedelta(minutes=auth.ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
+    access_token = auth.create_access_token(
+        data={"sub": user.email},
+        expires_delta=token_ttl,
+    )
     response.set_cookie(
         key="access_token",
         value=access_token,
         httponly=True,
         secure=auth.ENVIRONMENT == "production",
         samesite="lax",
-        max_age=auth.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=int(token_ttl.total_seconds()),
     )
     return schemas.TokenResponse(access_token=access_token, token_type="bearer")
 

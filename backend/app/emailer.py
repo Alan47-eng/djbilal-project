@@ -136,3 +136,25 @@ def send_email_verification_code(email: str, code: str, lang: str = "en") -> Non
         "html": body,
     }
     _send_email(payload, email, "verification email")
+
+
+def send_guest_download_email(email: str, order_id: str, token: str) -> None:
+    download_url = (
+        f"{_get_frontend_url()}/?whop_order={quote(order_id, safe='')}"
+        f"&guest_token={quote(token, safe='')}"
+    )
+    subject = "DJ Bilal — Your purchased tracks are ready"
+    body = (
+        "<p>Hello,</p>"
+        "<p>Your payment is confirmed. Use the secure link below to download "
+        "the tracks in your order.</p>"
+        f'<p><a href="{download_url}">View your order and download tracks</a></p>'
+        "<p>Keep this link private; it provides access to your order.</p>"
+    )
+    payload: _EmailPayload = {
+        "from": FROM_EMAIL,
+        "to": [email],
+        "subject": subject,
+        "html": body,
+    }
+    _send_email(payload, email, "guest purchase download email")

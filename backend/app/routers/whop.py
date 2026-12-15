@@ -10,22 +10,185 @@ import os
 import time
 from decimal import Decimal, InvalidOperation
 from typing import cast
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import auth, schemas
+from .. import auth, emailer, schemas
 from ..database import get_session
+from ..dependencies import get_storage_service
+from ..interfaces import BaseStorageService
 from ..money import price_to_minor_units
 from ..models import CartItem, Order, OrderItem, Purchase, Track, User, WhopWebhookEvent
 from ..order_delivery import deliver_order as _deliver_order
+from ..utils import is_r2_object_key, normalize_media_url, resolve_uploaded_file_path
 from .dependencies import require_admin
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["whop"])
 WEBHOOK_TOLERANCE_SECONDS = 300
+
+
+def _guest_access_token(order_id: str) -> str:
+    return hmac.new(
+        auth.SECRET_KEY.encode("utf-8"),
+        f"guest-order:{order_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+async def _create_checkout_order(
+    checkout: schemas.CheckoutOrderCreate,
+    session: AsyncSession,
+    current_user: User | None,
+    guest_email: str | None = None,
+) -> schemas.CheckoutOrderResponse:
+    result = await session.execute(
+        select(Track).where(Track.id.in_(checkout.track_ids))
+    )
+    tracks = result.scalars().all()
+    tracks_by_id = {track.id: track for track in tracks}
+    if len(tracks_by_id) != len(checkout.track_ids):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="One or more tracks were not found",
+        )
+    tracks = [tracks_by_id[track_id] for track_id in checkout.track_ids]
+    if any(track.is_free or not track.whop_plan_id for track in tracks):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The cart contains a track that is not available for Whop checkout",
+        )
+
+    if current_user is not None:
+        owned_result = await session.execute(
+            select(Purchase.track_id).where(
+                Purchase.user_id == current_user.id,
+                Purchase.track_id.in_(checkout.track_ids),
+            )
+        )
+        if owned_result.scalars().first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The cart contains a track you already own",
+            )
+
+    priced_tracks = [(track, price_to_minor_units(track.price)) for track in tracks]
+    order_id = str(uuid4())
+    order_values = {
+        "platform_order_id": order_id,
+        "total_amount_minor": sum(
+            price_minor for _, price_minor in priced_tracks
+        ),
+        "currency": 1,
+        "status": "pending",
+    }
+    if current_user is None:
+        if guest_email is None:
+            raise RuntimeError("Guest checkout requires an email address")
+        order = Order(guest_email=guest_email, **order_values)
+    else:
+        if current_user.id is None:
+            raise RuntimeError("Authenticated user has no database ID")
+        order = Order(user_id=current_user.id, **order_values)
+    session.add(order)
+    await session.flush()
+    session.add_all(
+        [
+            OrderItem(
+                order_id=order.id,
+                track_id=track.id,
+                track_title=track.title,
+                price_minor=price_minor,
+                whop_plan_id=track.whop_plan_id,
+            )
+            for track, price_minor in priced_tracks
+        ]
+    )
+    await session.commit()
+    return schemas.CheckoutOrderResponse(
+        order_id=order_id,
+        guest_access_token=_guest_access_token(order_id) if guest_email else None,
+        items=[
+            schemas.CheckoutItem(plan=track.whop_plan_id, quantity=1)
+            for track in tracks
+        ],
+    )
+
+
+async def _require_guest_order(
+    session: AsyncSession, order_id: str, access_token: str
+) -> Order:
+    order = await session.scalar(
+        select(Order).where(
+            Order.platform_order_id == order_id,
+            Order.user_id.is_(None),
+        )
+    )
+    if order is None or not hmac.compare_digest(
+        _guest_access_token(order_id), access_token
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Guest order not found",
+        )
+    return order
+
+
+async def _require_guest_order_track(
+    session: AsyncSession, order_id: str, track_id: int, access_token: str
+) -> Track:
+    order = await _require_guest_order(session, order_id, access_token)
+    if order.status != "success":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The order is not ready for download",
+        )
+    item_exists = await session.scalar(
+        select(OrderItem.id).where(
+            OrderItem.order_id == order.id, OrderItem.track_id == track_id
+        )
+    )
+    if item_exists is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Track is not part of this order",
+        )
+    track = await session.get(Track, track_id)
+    if track is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Track not found"
+        )
+    return track
+
+
+async def _send_guest_order_email_if_needed(
+    session: AsyncSession, order_id: str
+) -> None:
+    async with session.begin():
+        order = await session.scalar(
+            select(Order)
+            .where(
+                Order.platform_order_id == order_id,
+                Order.user_id.is_(None),
+                Order.status == "success",
+                Order.guest_email.is_not(None),
+                Order.guest_email_sent_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if order is None:
+            return
+        if not order.guest_email:
+            raise RuntimeError("A guest order is missing its email address")
+        emailer.send_guest_download_email(
+            order.guest_email, order.platform_order_id, _guest_access_token(order_id)
+        )
+        order.guest_email_sent_at = func.now()
 
 
 def _normalize_webhook_secret(secret: str) -> str:
@@ -313,65 +476,25 @@ async def create_checkout_order(
     current_user: User = Depends(auth.get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> schemas.CheckoutOrderResponse:
-    result = await session.execute(
-        select(Track).where(Track.id.in_(checkout.track_ids))
+    return await _create_checkout_order(
+        checkout=checkout,
+        session=session,
+        current_user=current_user,
     )
-    tracks = result.scalars().all()
-    tracks_by_id = {track.id: track for track in tracks}
-    if len(tracks_by_id) != len(checkout.track_ids):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="One or more tracks were not found",
-        )
-    tracks = [tracks_by_id[track_id] for track_id in checkout.track_ids]
-    if any(track.is_free or not track.whop_plan_id for track in tracks):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="The cart contains a track that is not available for Whop checkout",
-        )
 
-    owned_result = await session.execute(
-        select(Purchase.track_id).where(
-            Purchase.user_id == current_user.id,
-            Purchase.track_id.in_(checkout.track_ids),
-        )
-    )
-    if owned_result.scalars().first() is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="The cart contains a track you already own",
-        )
 
-    priced_tracks = [(track, price_to_minor_units(track.price)) for track in tracks]
-    order_id = str(uuid4())
-    order = Order(
-        user_id=current_user.id,
-        platform_order_id=order_id,
-        total_amount_minor=sum(price_minor for _, price_minor in priced_tracks),
-        currency=1,
-        status="pending",
-    )
-    session.add(order)
-    await session.flush()
-    session.add_all(
-        [
-            OrderItem(
-                order_id=order.id,
-                track_id=track.id,
-                track_title=track.title,
-                price_minor=price_minor,
-                whop_plan_id=track.whop_plan_id,
-            )
-            for track, price_minor in priced_tracks
-        ]
-    )
-    await session.commit()
-    return schemas.CheckoutOrderResponse(
-        order_id=order_id,
-        items=[
-            schemas.CheckoutItem(plan=track.whop_plan_id, quantity=1)
-            for track in tracks
-        ],
+@router.post(
+    "/whop/guest/orders", response_model=schemas.CheckoutOrderResponse
+)
+async def create_guest_checkout_order(
+    checkout: schemas.GuestCheckoutOrderCreate,
+    session: AsyncSession = Depends(get_session),
+) -> schemas.CheckoutOrderResponse:
+    return await _create_checkout_order(
+        checkout=checkout,
+        session=session,
+        current_user=None,
+        guest_email=str(checkout.email),
     )
 
 
@@ -511,6 +634,12 @@ async def receive_whop_webhook(
         logger.exception("Whop payment delivery failed for order %s", order_id)
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         return {"status": "delivery_pending"}
+    try:
+        await _send_guest_order_email_if_needed(session, order_id)
+    except Exception:
+        logger.exception("Guest order email failed for order %s", order_id)
+        response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+        return {"status": "email_pending"}
     logger.info("Delivered Whop order %s from payment %s", order_id, payment_id)
     return {"status": "success"}
 
@@ -560,6 +689,101 @@ async def get_whop_order_status(
     )
 
 
+@router.get(
+    "/whop/guest/orders/{order_id}",
+    response_model=schemas.WhopOrderStatusResponse,
+)
+async def get_guest_whop_order_status(
+    order_id: str,
+    token: str,
+    session: AsyncSession = Depends(get_session),
+) -> schemas.WhopOrderStatusResponse:
+    order = await _require_guest_order(session, order_id, token)
+    delivered_items: list[schemas.WhopOrderTrack] = []
+    if order.status == "success":
+        items_result = await session.execute(
+            select(OrderItem, Track)
+            .join(Track, Track.id == OrderItem.track_id)
+            .where(OrderItem.order_id == order.id)
+            .order_by(OrderItem.id)
+        )
+        delivered_items = [
+            schemas.WhopOrderTrack(
+                id=track.id,
+                title=track.title,
+                artist=track.artist,
+                download_url=(
+                    f"/api/v1/whop/guest/orders/"
+                    f"{quote(order_id, safe='')}/tracks/{track.id}/download"
+                    f"?token={quote(token, safe='')}"
+                ),
+            )
+            for _, track in items_result.all()
+        ]
+    return schemas.WhopOrderStatusResponse(
+        order_id=order.platform_order_id,
+        status=cast(schemas.WhopOrderState, order.status),
+        items=delivered_items,
+    )
+
+
+@router.get(
+    "/whop/guest/orders/{order_id}/tracks/{track_id}/download",
+    response_model=schemas.DownloadResponse,
+)
+async def download_guest_order_track(
+    order_id: str,
+    track_id: int,
+    token: str,
+    session: AsyncSession = Depends(get_session),
+    storage_service: BaseStorageService = Depends(get_storage_service),
+) -> schemas.DownloadResponse:
+    track = await _require_guest_order_track(session, order_id, track_id, token)
+    full_path = normalize_media_url(track.full_file_path)
+    if is_r2_object_key(track.full_file_path):
+        download_url = storage_service.generate_signed_url(track.full_file_path)
+    elif full_path and full_path.startswith("/media/tracks/"):
+        download_url = (
+            f"/api/v1/whop/guest/orders/{quote(order_id, safe='')}/"
+            f"tracks/{track_id}/download-file?token={quote(token, safe='')}"
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Protected storage is not configured for this track",
+        )
+    return schemas.DownloadResponse(
+        track_id=track_id,
+        full_file_path=full_path or track.full_file_path,
+        download_url=download_url,
+    )
+
+
+@router.get(
+    "/whop/guest/orders/{order_id}/tracks/{track_id}/download-file",
+    response_model=None,
+)
+async def download_guest_order_track_file(
+    order_id: str,
+    track_id: int,
+    token: str,
+    session: AsyncSession = Depends(get_session),
+    storage_service: BaseStorageService = Depends(get_storage_service),
+) -> FileResponse | RedirectResponse:
+    track = await _require_guest_order_track(session, order_id, track_id, token)
+    if is_r2_object_key(track.full_file_path):
+        return RedirectResponse(
+            url=storage_service.generate_signed_url(track.full_file_path),
+            status_code=302,
+        )
+    file_path = resolve_uploaded_file_path(track.full_file_path, "tracks")
+    return FileResponse(
+        path=file_path,
+        filename=file_path.name,
+        media_type="application/octet-stream",
+    )
+
+
 @router.post("/admin/whop/orders/{order_id}/retry-delivery")
 async def retry_whop_delivery(
     order_id: str,
@@ -576,6 +800,14 @@ async def retry_whop_delivery(
             status_code=status.HTTP_404_NOT_FOUND, detail="Whop order not found"
         )
     if order.status == "success":
+        try:
+            await _send_guest_order_email_if_needed(session, order_id)
+        except Exception as exc:
+            logger.exception("Guest order email retry failed for order %s", order_id)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Guest download email could not be sent",
+            ) from exc
         return {"order_id": order_id, "status": "success"}
     if order.status != "paid_pending_delivery":
         raise HTTPException(
@@ -589,5 +821,13 @@ async def retry_whop_delivery(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Track delivery retry failed; the order remains pending delivery",
+        ) from exc
+    try:
+        await _send_guest_order_email_if_needed(session, order_id)
+    except Exception as exc:
+        logger.exception("Guest order email retry failed for order %s", order_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Guest download email could not be sent",
         ) from exc
     return {"order_id": order_id, "status": "success"}

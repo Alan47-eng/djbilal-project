@@ -46,12 +46,16 @@ export function AuthProvider({ children }) {
     await fetchUser();
   };
 
-  const login = async (email, password) => {
+  const login = async (email, password, rememberMe = false) => {
     try {
-      const response = await api.post('/login', { email, password });
+      const response = await api.post('/login', {
+        email,
+        password,
+        remember_me: rememberMe,
+      });
       const token = response.data?.access_token;
       if (token) {
-        setAuthToken(token);
+        setAuthToken(token, rememberMe);
       }
       const userResult = await fetchUser();
       if (!userResult.success) {
