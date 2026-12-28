@@ -159,8 +159,12 @@ const FreeTracksList = ({ tracks, onPlay }) => {
 
             {/* Info */}
             <div className="flex-1 min-w-0">
-              <p className="font-semibold text-white truncate">{track.title}</p>
-              <p className="text-sm text-slate-400 truncate">{track.artist}</p>
+              <p className="font-semibold text-white truncate">
+                <bdi dir="auto">{track.title}</bdi>
+              </p>
+              <p className="text-sm text-slate-400 truncate">
+                <bdi dir="auto">{track.artist}</bdi>
+              </p>
               {(track.genres?.length > 0 || track.tempo) && (
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   {track.genres?.map((genre) => (

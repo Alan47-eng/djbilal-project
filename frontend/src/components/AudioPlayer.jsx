@@ -1,9 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Play, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, X } from 'lucide-react';
 import { resolveAssetUrl } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 
-const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
+const AudioPlayer = ({ track, isPlaying, onPlayPause, onClose }) => {
   const { lang } = useLanguage();
   const audioRef = useRef(null);
   const [duration, setDuration] = useState(0);
@@ -20,6 +20,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
     pause: lang === 'ar' ? 'إيقاف مؤقت' : 'Pause',
     mute: lang === 'ar' ? 'كتم الصوت' : 'Mute',
     unmute: lang === 'ar' ? 'إلغاء كتم الصوت' : 'Unmute',
+    close: lang === 'ar' ? 'إغلاق المشغل' : 'Close player',
   };
 
   useEffect(() => {
@@ -117,9 +118,28 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
       />
 
       <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-4">
-        <div className="w-full min-w-0 sm:flex-1">
-          <h4 className="truncate font-semibold text-white">{track.title}</h4>
-          <p className="truncate text-sm text-slate-400">{track.artist}</p>
+        <div className="flex w-full min-w-0 items-start justify-between gap-3 sm:flex-1">
+          <div className="min-w-0 flex-1">
+            <h4 className="truncate font-semibold text-white">
+              <bdi dir="auto">{track.title}</bdi>
+            </h4>
+            <p className="truncate text-sm text-slate-400">
+              <bdi dir="auto">{track.artist}</bdi>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              audioRef.current?.pause();
+              onPlayPause(false);
+              onClose?.();
+            }}
+            aria-label={t.close}
+            title={t.close}
+            className="shrink-0 rounded-lg p-2 text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b]"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start sm:gap-4">
@@ -136,7 +156,7 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
             )}
           </button>
 
-          <div className="whitespace-nowrap text-xs text-slate-300 sm:text-sm">
+          <div dir="ltr" className="whitespace-nowrap text-xs text-slate-300 sm:text-sm">
             {formatTime(currentTime)} / {formatTime(duration)}
           </div>
 

@@ -94,9 +94,11 @@ const AlbumTrackList = ({
                       </button>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-semibold leading-5 text-[#f3f0e9]">
-                          {track.title}
+                          <bdi dir="auto">{track.title}</bdi>
                         </p>
-                        <p className="truncate text-xs leading-4 text-slate-400">{track.artist}</p>
+                        <p className="truncate text-xs leading-4 text-slate-400">
+                          <bdi dir="auto">{track.artist}</bdi>
+                        </p>
                       </div>
                     </div>
                   </td>

@@ -44,8 +44,12 @@ const TrackCard = ({
             <div className="flex flex-col gap-3">
               <Disc3 size={42} strokeWidth={1.2} aria-hidden="true" />
               <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-[#f3f0e9]">{track.title}</p>
-                <p className="truncate text-sm text-slate-400">{track.artist}</p>
+                <p className="truncate text-base font-semibold text-[#f3f0e9]">
+                  <bdi dir="auto">{track.title}</bdi>
+                </p>
+                <p className="truncate text-sm text-slate-400">
+                  <bdi dir="auto">{track.artist}</bdi>
+                </p>
               </div>
             </div>
           </div>

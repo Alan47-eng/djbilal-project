@@ -1228,9 +1228,15 @@ function AppContent() {
 
       {/* Player */}
       {currentTrack && (
-        <div className="fixed bottom-0 left-0 right-0 border-t border-white/[0.08] bg-[#222321] shadow-[0_-12px_32px_rgba(8,9,8,0.28)]">
-          <AudioPlayer track={currentTrack} isPlaying={isPlaying} onPlayPause={setIsPlaying} />
-        </div>
+        <AudioPlayer
+          track={currentTrack}
+          isPlaying={isPlaying}
+          onPlayPause={setIsPlaying}
+          onClose={() => {
+            setIsPlaying(false);
+            setCurrentTrack(null);
+          }}
+        />
       )}
 
       {/* Modals */}
