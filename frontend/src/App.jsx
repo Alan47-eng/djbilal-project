@@ -3,7 +3,6 @@ import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gi
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TrackProvider, useTracks } from './context/TrackContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
-import TrackCard from './components/TrackCard';
 import AudioPlayer from './components/AudioPlayer';
 import AlbumTrackList from './components/AlbumTrackList';
 import AuthModal from './components/AuthModal';
@@ -431,40 +430,6 @@ function AppContent() {
     }
   };
 
-  const renderTrackGrid = (tracksToRender, emptyMessage) => {
-    if (tracksToRender.length === 0) {
-      return (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-300">
-          {emptyMessage}
-        </div>
-      );
-    }
-
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-32">
-        {tracksToRender.map((track) => {
-          return (
-            <TrackCard
-              key={track.id}
-              track={track}
-              onPlay={handlePlayPreview}
-              onDownload={handleDownloadTrack}
-              onBuyTrack={addTrackToCart}
-              inCart={cart.some((item) => item.id === track.id)}
-              onGenreSelect={(genre) => {
-                setSelectedAlbumId(null);
-                setTrackSearchQuery('');
-                setSelectedGenre(genre);
-                setActiveTab('albums');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
-          );
-        })}
-      </div>
-    );
-  };
-
   const handlePlayPreview = (track) => {
     if (!track?.preview_url) {
       setDownloadError(t.previewMissing);
@@ -495,6 +460,33 @@ function AppContent() {
     } catch (err) {
       setDownloadError(getApiErrorMessage(err, t.downloadFailed));
     }
+  };
+
+  const renderFilteredTrackList = () => {
+    if (filteredTracks.length === 0) {
+      return (
+        <div className="rounded-xl border border-white/[0.08] bg-[#1d2023] p-8 text-center text-slate-400">
+          {t.noTrackResults}
+        </div>
+      );
+    }
+
+    return (
+      <AlbumTrackList
+        tracks={filteredTracks}
+        onPlay={handlePlayPreview}
+        onDownload={handleDownloadTrack}
+        onBuyTrack={addTrackToCart}
+        inCart={(trackId) => cart.some((item) => item.id === trackId)}
+        onGenreSelect={(genre) => {
+          setSelectedAlbumId(null);
+          setTrackSearchQuery('');
+          setSelectedGenre(genre);
+          setActiveTab('albums');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
   };
 
   const handleLogout = () => {
@@ -894,7 +886,7 @@ function AppContent() {
                         </div>
                       </div>
                       {hasTrackFilters ? (
-                        renderTrackGrid(filteredTracks, t.noTrackResults)
+                        renderFilteredTrackList()
                       ) : albumTracks.length === 0 ? (
                         <div className="rounded-xl border border-white/[0.08] bg-[#1d2023] p-8 text-center text-slate-400">
                           {t.noAlbumTracks}
@@ -947,7 +939,7 @@ function AppContent() {
                             {t.clearFilters}
                           </button>
                         </div>
-                        {renderTrackGrid(filteredTracks, t.noTrackResults)}
+                        {renderFilteredTrackList()}
                       </section>
                     ) : albumsError ? (
                       <div className="rounded-lg border border-red-500 bg-red-600/20 p-4 text-red-200">
