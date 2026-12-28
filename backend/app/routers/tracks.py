@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 
 from mutagen import MutagenError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -219,6 +220,120 @@ async def upload_track(
         await preview_file.close()
         if cover_file is not None:
             await cover_file.close()
+
+
+@router.put("/{track_id}/files", response_model=schemas.TrackResponse)
+async def replace_track_files(
+    track_id: int,
+    track_file: UploadFile | None = File(None),
+    preview_file: UploadFile | None = File(None),
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+    track_service: TrackService = Depends(get_track_service),
+) -> schemas.TrackResponse:
+    require_admin(current_user)
+    if track_file is None and preview_file is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose a full track file, a preview file, or both.",
+        )
+
+    try:
+        track_upload = None
+        preview_upload = None
+        if track_file is not None:
+            validate_upload_file(
+                track_file, AUDIO_EXTENSIONS, MAX_TRACK_UPLOAD_BYTES, "Track file"
+            )
+            content = await track_file.read()
+            validate_upload_data(
+                track_file.filename,
+                len(content),
+                AUDIO_EXTENSIONS,
+                MAX_TRACK_UPLOAD_BYTES,
+                "Track file",
+            )
+            track_upload = (content, track_file.filename or "")
+        if preview_file is not None:
+            validate_upload_file(
+                preview_file,
+                AUDIO_EXTENSIONS,
+                MAX_PREVIEW_UPLOAD_BYTES,
+                "Preview file",
+            )
+            content = await preview_file.read()
+            validate_upload_data(
+                preview_file.filename,
+                len(content),
+                AUDIO_EXTENSIONS,
+                MAX_PREVIEW_UPLOAD_BYTES,
+                "Preview file",
+            )
+            preview_upload = (content, preview_file.filename or "")
+
+        track = await track_service.replace_track_files(
+            session,
+            track_id,
+            track_file=track_upload,
+            preview_file=preview_upload,
+        )
+        return _track_response(track)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An uploaded audio file could not be read; please retry.",
+        ) from exc
+    finally:
+        if track_file is not None:
+            await track_file.close()
+        if preview_file is not None:
+            await preview_file.close()
+
+
+@router.get("/{track_id}/admin-audio")
+async def get_admin_track_audio(
+    track_id: int,
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+    track_service: TrackService = Depends(get_track_service),
+    storage_service: BaseStorageService = Depends(get_storage_service),
+) -> dict[str, str]:
+    require_admin(current_user)
+    track = await track_service.get_track(session, track_id)
+    if is_r2_object_key(track.full_file_path):
+        return {"url": storage_service.generate_signed_url(track.full_file_path)}
+    normalized_path = normalize_media_url(track.full_file_path)
+    if normalized_path and normalized_path.startswith("/media/tracks/"):
+        return {"url": f"/tracks/{track_id}/admin-audio-file"}
+    if track.full_file_path.startswith(("http://", "https://")):
+        return {"url": track.full_file_path}
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Protected storage is not configured for this track.",
+    )
+
+
+@router.get("/{track_id}/admin-audio-file", response_model=None)
+async def get_admin_track_audio_file(
+    track_id: int,
+    current_user: User = Depends(auth.get_current_user),
+    session: AsyncSession = Depends(get_session),
+    track_service: TrackService = Depends(get_track_service),
+) -> FileResponse:
+    require_admin(current_user)
+    track = await track_service.get_track(session, track_id)
+    normalized_path = normalize_media_url(track.full_file_path)
+    if not normalized_path or not normalized_path.startswith("/media/tracks/"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Track file is not available in local storage.",
+        )
+    file_path = resolve_uploaded_file_path(normalized_path, "tracks")
+    return FileResponse(
+        path=file_path,
+        filename=file_path.name,
+        media_type=mimetypes.guess_type(file_path.name)[0] or "application/octet-stream",
+    )
 
 
 @router.put("/{track_id}", response_model=schemas.TrackResponse)

@@ -1,8 +1,10 @@
 """Business logic layer - Service classes for domain operations."""
 import io
 import logging
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, status
+from mutagen import MutagenError
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from . import auth, schemas
 from .interfaces import BaseStorageService
-from .models import Album, User, Track
+from .models import Album, OrderItem, Purchase, User, Track
 from .repositories import TrackRepository, UserRepository
 from .utils import (
     build_storage_name,
@@ -20,6 +22,10 @@ from .utils import (
     MAX_TRACK_UPLOAD_BYTES,
     MAX_PREVIEW_UPLOAD_BYTES,
     MAX_COVER_UPLOAD_BYTES,
+    get_r2_config,
+    is_r2_object_key,
+    normalize_media_url,
+    read_audio_duration,
 )
 
 logger = logging.getLogger(__name__)
@@ -316,14 +322,146 @@ class TrackService:
     async def delete_track(self, session: AsyncSession, track_id: int) -> None:
         """Delete a track."""
         track = await self.get_track(session, track_id)
+        purchase_exists = await session.scalar(
+            select(Purchase.id).where(Purchase.track_id == track_id).limit(1)
+        )
+        order_item_exists = await session.scalar(
+            select(OrderItem.id).where(OrderItem.track_id == track_id).limit(1)
+        )
+        if purchase_exists is not None or order_item_exists is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This track is part of a customer purchase or order and cannot "
+                    "be deleted without breaking their purchase history or downloads."
+                ),
+            )
         try:
             await self.repo.delete(session, track)
         except IntegrityError as exc:
             await session.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Tracks in an order or user library cannot be deleted",
+                detail=(
+                    "This track is part of a customer purchase or order and cannot "
+                    "be deleted without breaking their purchase history or downloads."
+                ),
             ) from exc
+
+    async def replace_track_files(
+        self,
+        session: AsyncSession,
+        track_id: int,
+        *,
+        track_file: tuple[bytes, str] | None,
+        preview_file: tuple[bytes, str] | None,
+    ) -> Track:
+        if track_file is None and preview_file is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Choose a full track file, a preview file, or both.",
+            )
+
+        track = await self.get_track(session, track_id)
+        old_track_path = track.full_file_path
+        old_preview_path = track.preview_url
+        old_free_download_path = track.free_download_url
+        uploaded_objects: list[str] = []
+        replaced_paths: list[tuple[str, str]] = []
+
+        try:
+            if track_file is not None:
+                content, filename = track_file
+                validate_upload_data(
+                    filename,
+                    len(content),
+                    AUDIO_EXTENSIONS,
+                    MAX_TRACK_UPLOAD_BYTES,
+                    "Track file",
+                )
+                stored_name = build_storage_name(filename)
+                stored_path = await self.storage_service.upload_file(
+                    io.BytesIO(content), "tracks", stored_name
+                )
+                uploaded_objects.append(f"tracks/{stored_name}")
+                track.full_file_path = stored_path
+                replaced_paths.append((old_track_path, "tracks"))
+                try:
+                    track.duration = read_audio_duration(content)
+                except (MutagenError, OSError, ValueError, EOFError):
+                    track.duration = None
+                if track.is_free and (
+                    not old_free_download_path
+                    or normalize_media_url(old_free_download_path)
+                    == normalize_media_url(old_track_path)
+                ):
+                    track.free_download_url = stored_path
+
+            if preview_file is not None:
+                content, filename = preview_file
+                validate_upload_data(
+                    filename,
+                    len(content),
+                    AUDIO_EXTENSIONS,
+                    MAX_PREVIEW_UPLOAD_BYTES,
+                    "Preview file",
+                )
+                stored_name = build_storage_name(filename)
+                track.preview_url = await self.storage_service.upload_file(
+                    io.BytesIO(content), "previews", stored_name
+                )
+                uploaded_objects.append(f"previews/{stored_name}")
+                replaced_paths.append((old_preview_path, "previews"))
+
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            for object_key in uploaded_objects:
+                try:
+                    self.storage_service.delete_file(object_key)
+                except Exception:
+                    logger.exception(
+                        "Could not clean up replacement upload %s", object_key
+                    )
+            raise
+
+        for old_path, folder in replaced_paths:
+            if old_path in {track.full_file_path, track.preview_url}:
+                continue
+            normalized_path = normalize_media_url(old_path) or ""
+            if normalized_path.startswith(f"/media/{folder}/"):
+                old_key = normalized_path.removeprefix("/media/")
+            elif is_r2_object_key(old_path) and folder == "tracks":
+                old_key = old_path.lstrip("/")
+            else:
+                public_url = get_r2_config().get("public_url")
+                if not public_url or not old_path.startswith(f"{public_url.rstrip('/')}/"):
+                    continue
+                path_parts = urlsplit(old_path).path.strip("/").split("/")
+                if folder not in path_parts:
+                    continue
+                folder_index = path_parts.index(folder)
+                old_key = "/".join(path_parts[folder_index:])
+            if not old_key.startswith(f"{folder}/"):
+                continue
+            shared_reference = await session.scalar(
+                select(Track.id)
+                .where(
+                    Track.id != track_id,
+                    (Track.full_file_path == old_path)
+                    | (Track.preview_url == old_path)
+                    | (Track.free_download_url == old_path),
+                )
+                .limit(1)
+            )
+            if shared_reference is not None:
+                continue
+            try:
+                self.storage_service.delete_file(old_key)
+            except Exception:
+                logger.exception("Could not remove replaced track file %s", old_key)
+
+        return track
 
     async def upload_track(
         self,

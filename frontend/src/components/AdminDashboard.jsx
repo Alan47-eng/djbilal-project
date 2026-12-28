@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Album as AlbumIcon,
   Music,
+  Play,
   Settings,
   ShieldCheck,
   Trash2,
@@ -89,8 +90,12 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     releaseDate: 'تاريخ الإصدار', creating: 'جارٍ الإنشاء...', createAlbum: 'إنشاء ألبوم', save: 'حفظ',
     albumCover: 'غلاف الألبوم', noAlbums: 'لا توجد ألبومات بعد.', trackName: 'اسم المقطع', artist: 'الفنان',
     selectAlbum: 'اختر ألبومًا', single: 'منفرد', price: 'السعر', freeCheckbox: 'مجاني',
-    trackFile: 'ملف المقطع',
+    trackFile: 'ملف المقطع الكامل',
     previewFile: 'ملف المعاينة', addTrack: 'إضافة مقطع', adding: 'جارٍ الإضافة...', track: 'المقطع',
+    listenFullTrack: 'استمع للأغنية كاملة', listenError: 'تعذر تشغيل الملف الكامل.',
+    replaceFiles: 'تغيير ملفات الأغنية',
+    replacementTrackFile: 'استبدال الملف الكامل', replacementPreviewFile: 'استبدال المعاينة',
+    filesReplaced: 'تم تحديث ملفات الأغنية.', fileReplaceError: 'تعذر تحديث ملفات الأغنية.',
     genres: 'الأنواع الموسيقية', genresHint: 'اختر نوعًا واحدًا أو أكثر', tempo: 'الإيقاع',
     tempoHint: 'أدخل قيمة من 30 إلى 300', editMetadata: 'تعديل الاسم والمدة والنوع والإيقاع',
     trackTitle: 'اسم الأغنية', emptyTrackTitle: 'أدخل اسمًا للأغنية.',
@@ -107,7 +112,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     paidTrackFields: 'السعر ومعرّف خطة Whop مطلوبان للمقاطع المدفوعة.',
     paidPlanRequired: 'أدخل معرّف خطة Whop مثل plan_... للمقطع المدفوع.',
     deleteAlbumConfirm: (title) => `هل تريد حذف الألبوم "${title}"؟ ستبقى المقاطع كإصدارات منفردة.`,
-    deleteTrackConfirm: (title) => `هل تريد حذف المقطع "${title}"؟`,
+    deleteTrackConfirm: (title) => `هل تريد حذف المقطع "${title}"؟ لن يمكن حذف مقطع مرتبط بعملية شراء سابقة.`,
+    trackPurchaseDeleteBlocked: 'لا يمكن حذف هذا المقطع لأنه مرتبط بعملية شراء سابقة، وذلك للحفاظ على سجل العميل وتنزيلاته.',
     roleAdmin: 'تمت ترقية المستخدم إلى مسؤول.', roleUser: 'تمت إزالة صلاحية المسؤول.',
     roleError: 'تعذر تحديث دور المستخدم.', loadError: 'تعذر تحميل البيانات.',
     albumCreated: 'تم إنشاء الألبوم.', albumCreateError: 'تعذر إنشاء الألبوم.',
@@ -131,8 +137,12 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     creating: 'Creating...', createAlbum: 'Create album', save: 'Save', albumCover: 'Album cover',
     noAlbums: 'No albums yet.', trackName: 'Track title', artist: 'Artist', selectAlbum: 'Select album',
     single: 'Single', price: 'Price', freeCheckbox: 'Free',
-    trackFile: 'Track file',
+    trackFile: 'Full track file',
     previewFile: 'Preview file', addTrack: 'Add track', adding: 'Adding...', track: 'Track',
+    listenFullTrack: 'Listen to full track', listenError: 'Could not play the full track.',
+    replaceFiles: 'Replace audio files',
+    replacementTrackFile: 'Replace full track', replacementPreviewFile: 'Replace preview',
+    filesReplaced: 'Track files updated.', fileReplaceError: 'Could not update track files.',
     genres: 'Genres', genresHint: 'Choose one or more genres', tempo: 'Tempo',
     tempoHint: 'Enter a value between 30 and 300', editMetadata: 'Edit title, duration, genres and tempo',
     trackTitle: 'Track title', emptyTrackTitle: 'Enter a track title.',
@@ -149,7 +159,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     paidTrackFields: 'Paid tracks require a price and Whop plan ID.',
     paidPlanRequired: 'Enter the Whop plan ID (plan_...) for this paid track.',
     deleteAlbumConfirm: (title) => `Delete album "${title}"? Its tracks will remain as singles.`,
-    deleteTrackConfirm: (title) => `Delete track "${title}"?`,
+    deleteTrackConfirm: (title) => `Delete track "${title}"? A track linked to a previous purchase cannot be deleted.`,
+    trackPurchaseDeleteBlocked: 'This track is linked to a previous customer purchase, so it cannot be deleted without breaking their order history or downloads.',
     roleAdmin: 'User promoted to admin.', roleUser: 'Admin role removed.',
     roleError: 'Could not update user role.', loadError: 'Could not load data.',
     albumCreated: 'Album created.', albumCreateError: 'Could not create album.',
@@ -169,6 +180,10 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
   const [albumDrafts, setAlbumDrafts] = useState({});
   const [trackDrafts, setTrackDrafts] = useState({});
   const [trackForm, setTrackForm] = useState(initialTrackForm);
+  const [replacementFiles, setReplacementFiles] = useState({});
+  const [adminAudio, setAdminAudio] = useState(null);
+  const [loadingAudioId, setLoadingAudioId] = useState(null);
+  const audioObjectUrl = useRef(null);
   const [newAlbum, setNewAlbum] = useState({ title: '', cover_image_url: '', cover_file: null, release_date: '' });
   const [loading, setLoading] = useState(false);
   const [savingKey, setSavingKey] = useState('');
@@ -202,6 +217,10 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
   useEffect(() => {
     void loadData();
     void fetchTracks();
+  }, []);
+
+  useEffect(() => () => {
+    if (audioObjectUrl.current) URL.revokeObjectURL(audioObjectUrl.current);
   }, []);
 
   const showError = (requestError, fallback) => {
@@ -395,7 +414,66 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
       removeTrack(track.id);
       setNotice(t.trackDeleted);
     } catch (requestError) {
-      showError(requestError, t.trackDeleteError);
+      if (requestError.response?.status === 409) {
+        setNotice('');
+        setError(t.trackPurchaseDeleteBlocked);
+      } else {
+        showError(requestError, t.trackDeleteError);
+      }
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const listenToFullTrack = async (track) => {
+    setLoadingAudioId(track.id);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.get(`/tracks/${track.id}/admin-audio`);
+      let source = data.url;
+      if (source.startsWith('/')) {
+        const { data: audioBlob } = await api.get(source, { responseType: 'blob' });
+        if (audioObjectUrl.current) URL.revokeObjectURL(audioObjectUrl.current);
+        source = URL.createObjectURL(audioBlob);
+        audioObjectUrl.current = source;
+      } else if (audioObjectUrl.current) {
+        URL.revokeObjectURL(audioObjectUrl.current);
+        audioObjectUrl.current = null;
+      }
+      setAdminAudio({ id: track.id, title: track.title, source });
+    } catch (requestError) {
+      showError(requestError, t.listenError);
+    } finally {
+      setLoadingAudioId(null);
+    }
+  };
+
+  const replaceTrackFiles = async (track) => {
+    const files = replacementFiles[track.id] || {};
+    if (!files.track_file && !files.preview_file) {
+      setError(t.fileReplaceError);
+      setNotice('');
+      return;
+    }
+    const formData = new FormData();
+    if (files.track_file) formData.append('track_file', files.track_file);
+    if (files.preview_file) formData.append('preview_file', files.preview_file);
+    setSavingKey(`track-files-${track.id}`);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.put(`/tracks/${track.id}/files`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      updateTrack(data);
+      setReplacementFiles((current) => ({
+        ...current,
+        [track.id]: { version: (current[track.id]?.version || 0) + 1 },
+      }));
+      setNotice(t.filesReplaced);
+    } catch (requestError) {
+      showError(requestError, t.fileReplaceError);
     } finally {
       setSavingKey('');
     }
@@ -631,6 +709,15 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
 
                 {tab === 'tracks' && (
                   <div className="space-y-6">
+                    {adminAudio && (
+                      <section className="flex flex-wrap items-center gap-4 rounded-xl border border-[#c8644b]/40 bg-[#c8644b]/10 p-4">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[#e2a18e]">{t.listenFullTrack}</p>
+                          <p className="mt-1 truncate font-semibold text-white">{adminAudio.title}</p>
+                        </div>
+                        <audio key={adminAudio.source} controls autoPlay src={adminAudio.source} className="w-full max-w-xl" />
+                      </section>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#41464b] bg-[#202427] px-4 py-3">
                       <p className="text-sm text-slate-300">
                         {t.missingDurationCount(tracks.filter((track) => !track.duration).length)}
@@ -720,6 +807,17 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                   <details className="mt-3 max-w-md rounded-lg border border-slate-800 bg-slate-900/50 p-3">
                                     <summary className="cursor-pointer text-xs font-semibold text-slate-300">{t.editMetadata}</summary>
                                     <div className="mt-3 space-y-3">
+                                      <button
+                                        type="button"
+                                        disabled={loadingAudioId === track.id}
+                                        onClick={() => void listenToFullTrack(track)}
+                                        className={`${buttonClass} border border-[#c8644b]/40 bg-[#c8644b]/10 text-[#e2a18e] hover:bg-[#c8644b]/20`}
+                                      >
+                                        {loadingAudioId === track.id
+                                          ? <RefreshCw size={15} className="animate-spin" />
+                                          : <Play size={15} />}
+                                        {t.listenFullTrack}
+                                      </button>
                                       <label className="block text-xs font-semibold text-slate-400">{t.trackTitle}
                                         <input
                                           type="text"
@@ -778,6 +876,47 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                           ))}
                                         </div>
                                       </fieldset>
+                                      <div className="space-y-3 border-t border-slate-700 pt-3">
+                                        <p className="text-xs font-semibold text-slate-300">{t.replaceFiles}</p>
+                                        <label className="block text-xs font-semibold text-slate-400">{t.replacementTrackFile}
+                                          <input
+                                            key={`${track.id}-full-${replacementFiles[track.id]?.version || 0}`}
+                                            type="file"
+                                            accept="audio/*"
+                                            className="mt-2 block w-full text-xs"
+                                            onChange={(event) => setReplacementFiles((current) => ({
+                                              ...current,
+                                              [track.id]: {
+                                                ...current[track.id],
+                                                track_file: event.target.files?.[0] || null,
+                                              },
+                                            }))}
+                                          />
+                                        </label>
+                                        <label className="block text-xs font-semibold text-slate-400">{t.replacementPreviewFile}
+                                          <input
+                                            key={`${track.id}-preview-${replacementFiles[track.id]?.version || 0}`}
+                                            type="file"
+                                            accept="audio/*"
+                                            className="mt-2 block w-full text-xs"
+                                            onChange={(event) => setReplacementFiles((current) => ({
+                                              ...current,
+                                              [track.id]: {
+                                                ...current[track.id],
+                                                preview_file: event.target.files?.[0] || null,
+                                              },
+                                            }))}
+                                          />
+                                        </label>
+                                        <button
+                                          type="button"
+                                          disabled={savingKey === `track-files-${track.id}`}
+                                          onClick={() => void replaceTrackFiles(track)}
+                                          className={`${buttonClass} bg-violet-600 text-white hover:bg-violet-700`}
+                                        >
+                                          {savingKey === `track-files-${track.id}` ? t.saving : t.save}
+                                        </button>
+                                      </div>
                                     </div>
                                   </details>
                                 </td>

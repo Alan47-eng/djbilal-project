@@ -18,6 +18,12 @@ import api, { resolveAssetUrl } from './api';
 import WhopCheckout from './components/WhopCheckout';
 
 const CART_STORAGE_KEY = 'djbilal_cart';
+const APP_HISTORY_STATE_KEY = 'djbilalNavigation';
+
+const getSavedNavigation = () => {
+  if (typeof window === 'undefined') return null;
+  return window.history.state?.[APP_HISTORY_STATE_KEY] || null;
+};
 
 const loadSavedCart = () => {
   try {
@@ -39,14 +45,15 @@ function AppContent() {
   const { lang, setLang, isRTL } = useLanguage();
   const { user, logout, loading: authLoading } = useAuth();
   const { tracks, loading: tracksLoading, error: tracksError } = useTracks();
+  const savedNavigation = getSavedNavigation();
   const [currentTrack, setCurrentTrack] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [authModal, setAuthModal] = useState({ isOpen: false, mode: 'login' });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('albums');
+  const [activeTab, setActiveTab] = useState(savedNavigation?.activeTab || 'albums');
   const [albums, setAlbums] = useState([]);
   const [albumsError, setAlbumsError] = useState('');
-  const [selectedAlbumId, setSelectedAlbumId] = useState(null);
+  const [selectedAlbumId, setSelectedAlbumId] = useState(savedNavigation?.selectedAlbumId || null);
   const [trackSearchQuery, setTrackSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('');
   const [downloadError, setDownloadError] = useState(null);
@@ -62,6 +69,7 @@ function AppContent() {
   const cartRef = useRef(cart);
   const cartUpdateQueue = useRef(Promise.resolve());
   const searchInputRef = useRef(null);
+  const restoredNavigationRef = useRef(null);
   const [purchasedTracks, setPurchasedTracks] = useState([]);
   const [purchasesLoading, setPurchasesLoading] = useState(false);
   const [purchasesError, setPurchasesError] = useState('');
@@ -79,6 +87,44 @@ function AppContent() {
   const [checkoutReturnStatus] = useState(
     () => new URLSearchParams(window.location.search).get('status')
   );
+
+  useEffect(() => {
+    const snapshot = {
+      activeTab,
+      selectedAlbumId,
+    };
+    if (
+      restoredNavigationRef.current
+      && JSON.stringify(restoredNavigationRef.current) === JSON.stringify(snapshot)
+    ) {
+      restoredNavigationRef.current = null;
+      return;
+    }
+    restoredNavigationRef.current = null;
+
+    const currentSnapshot = window.history.state?.[APP_HISTORY_STATE_KEY];
+    if (JSON.stringify(currentSnapshot) === JSON.stringify(snapshot)) return;
+    window.history.pushState(
+      { ...(window.history.state || {}), [APP_HISTORY_STATE_KEY]: snapshot },
+      '',
+      `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    );
+  }, [
+    activeTab,
+    selectedAlbumId,
+  ]);
+
+  useEffect(() => {
+    const restoreNavigation = (event) => {
+      const snapshot = event.state?.[APP_HISTORY_STATE_KEY];
+      if (!snapshot) return;
+      restoredNavigationRef.current = snapshot;
+      setActiveTab(snapshot.activeTab || 'albums');
+      setSelectedAlbumId(snapshot.selectedAlbumId || null);
+    };
+    window.addEventListener('popstate', restoreNavigation);
+    return () => window.removeEventListener('popstate', restoreNavigation);
+  }, []);
   const t = {
     free: lang === 'ar' ? 'مجاني' : 'Free',
     signIn: lang === 'ar' ? 'تسجيل الدخول' : 'Sign In',

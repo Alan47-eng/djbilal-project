@@ -10,7 +10,7 @@ from app.main import app
 from app.models import Base
 from app.database import get_session
 from app.dependencies import get_storage_service
-from app.models import Album, PendingRegistration, User, Track
+from app.models import Album, PendingRegistration, Purchase, User, Track
 from app import auth, schemas
 from app.rate_limit import limiter
 from app.utils import COVER_UPLOAD_DIR, PREVIEW_UPLOAD_DIR, TRACK_UPLOAD_DIR
@@ -177,12 +177,116 @@ async def test_album_crud_and_track_album_unlink(client, test_db):
     assert updated.status_code == 200
     assert updated.json()["title"] == "Night Sessions Vol. 1"
     assert (await client.get("/albums")).json()[0]["id"] == album["id"]
-
     deleted = await client.delete(f"/albums/{album['id']}", headers=headers)
     assert deleted.status_code == 204
     async with AsyncSessionLocal() as session:
         saved_track = await session.get(Track, track["id"])
         assert saved_track.album_id is None
+
+
+@pytest.mark.asyncio
+async def test_admin_can_replace_track_and_preview_files(client, test_db, monkeypatch):
+    _, AsyncSessionLocal = test_db
+
+    class MemoryStorage:
+        def __init__(self):
+            self.deleted = []
+
+        async def upload_file(self, content, folder, filename):
+            return f"/media/{folder}/{filename}"
+
+        def delete_file(self, object_key):
+            self.deleted.append(object_key)
+
+        def generate_signed_url(self, object_key, expires_in=900):
+            return f"https://signed.example/{object_key}"
+
+    storage = MemoryStorage()
+    monkeypatch.setitem(
+        app.dependency_overrides, get_storage_service, lambda: storage
+    )
+    async with AsyncSessionLocal() as session:
+        admin = await create_user_record(
+            session, "replace-admin@example.com", "password123", is_admin=True
+        )
+        track = await create_track_record(
+            session,
+            full_file_path="/media/tracks/old.mp3",
+        )
+
+    response = await client.put(
+        f"/tracks/{track.id}/files",
+        headers={"Authorization": f"Bearer {auth.create_access_token({'sub': admin.email})}"},
+        files={
+            "track_file": ("new-full.mp3", b"full audio", "audio/mpeg"),
+            "preview_file": ("new-preview.mp3", b"preview audio", "audio/mpeg"),
+        },
+    )
+
+    assert response.status_code == 200
+    assert "/media/previews/new-preview-" in response.json()["preview_url"]
+    async with AsyncSessionLocal() as session:
+        updated = await session.get(Track, track.id)
+        assert "/media/tracks/new-full-" in updated.full_file_path
+        assert "/media/previews/new-preview-" in updated.preview_url
+        assert updated.duration is None
+    assert storage.deleted == ["tracks/old.mp3"]
+
+
+@pytest.mark.asyncio
+async def test_admin_full_track_audio_is_authorized_and_downloadable(
+    client, test_db, monkeypatch, tmp_path
+):
+    _, AsyncSessionLocal = test_db
+    async with AsyncSessionLocal() as session:
+        admin = await create_user_record(
+            session, "audio-admin@example.com", "password123", is_admin=True
+        )
+        track = await create_track_record(
+            session,
+            full_file_path="/media/tracks/full-audio.mp3",
+        )
+    audio_file = tmp_path / "full-audio.mp3"
+    audio_file.write_bytes(b"full audio bytes")
+    monkeypatch.setattr(
+        "app.routers.tracks.resolve_uploaded_file_path", lambda *_args: audio_file
+    )
+    headers = {
+        "Authorization": f"Bearer {auth.create_access_token({'sub': admin.email})}"
+    }
+
+    source = await client.get(f"/tracks/{track.id}/admin-audio", headers=headers)
+    assert source.status_code == 200
+    assert source.json()["url"] == f"/tracks/{track.id}/admin-audio-file"
+    audio = await client.get(f"/tracks/{track.id}/admin-audio-file", headers=headers)
+    assert audio.status_code == 200
+    assert audio.content == b"full audio bytes"
+
+    denied = await client.get(f"/tracks/{track.id}/admin-audio")
+    assert denied.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_track_with_purchase_history_cannot_be_deleted(client, test_db):
+    _, AsyncSessionLocal = test_db
+    async with AsyncSessionLocal() as session:
+        admin = await create_user_record(
+            session, "delete-admin@example.com", "password123", is_admin=True
+        )
+        buyer = await create_user_record(
+            session, "track-buyer@example.com", "password123"
+        )
+        track = await create_track_record(session)
+        session.add(Purchase(user_id=buyer.id, track_id=track.id))
+        await session.commit()
+
+    response = await client.delete(
+        f"/tracks/{track.id}",
+        headers={"Authorization": f"Bearer {auth.create_access_token({'sub': admin.email})}"},
+    )
+
+    assert response.status_code == 409
+    assert "customer purchase" in response.json()["detail"]
 
 
 @pytest.mark.asyncio

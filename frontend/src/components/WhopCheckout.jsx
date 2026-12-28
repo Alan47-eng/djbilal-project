@@ -11,7 +11,7 @@ const WhopCheckout = ({ order, returnUrl }) => {
     const destination = new URL(returnUrl);
     destination.searchParams.set('payment', result.paymentId);
     destination.searchParams.set('status', 'succeeded');
-    window.location.replace(destination.toString());
+    window.location.assign(destination.toString());
   };
 
   return (
