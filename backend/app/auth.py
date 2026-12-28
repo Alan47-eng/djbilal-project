@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Mapping
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status, Request
 from sqlalchemy import select
@@ -13,11 +14,19 @@ from .models import User
 
 # Configuration
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
-SECRET_KEY = os.getenv("SECRET_KEY") or ""
+SECRET_KEY = (os.getenv("SECRET_KEY") or "").strip()
 if not SECRET_KEY:
     if ENVIRONMENT == "production":
         raise RuntimeError("SECRET_KEY must be set in the environment before starting the app")
     SECRET_KEY = "dev-only-secret-key-change-in-production"
+elif ENVIRONMENT == "production" and (
+    len(SECRET_KEY) < 32
+    or any(
+        marker in SECRET_KEY.lower()
+        for marker in ("change-me", "replace-with", "dev-only", "example", "test-secret")
+    )
+):
+    raise RuntimeError("Production SECRET_KEY must be a unique random value of at least 32 characters")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
@@ -87,7 +96,7 @@ def decode_token(token: str) -> dict[str, object]:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         return payload
-    except JWTError:
+    except InvalidTokenError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",

@@ -7,7 +7,16 @@ from sqlalchemy import text
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://djbilal:password@postgres:5432/djbilal_db")
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    if ENVIRONMENT == "production":
+        raise RuntimeError("DATABASE_URL must be set in the environment before starting the app")
+    DATABASE_URL = "sqlite+aiosqlite:///./app.db"
+elif ENVIRONMENT == "production" and any(
+    marker in DATABASE_URL.lower() for marker in ("replace-with", "change-me", "password@")
+):
+    raise RuntimeError("Production DATABASE_URL must not contain example credentials")
 
 # Convert standard postgresql URL to asyncpg format if needed
 if DATABASE_URL and DATABASE_URL.startswith("postgresql://"):

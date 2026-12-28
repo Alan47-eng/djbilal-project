@@ -3,7 +3,7 @@ services:
     image: postgres:15-alpine
     environment:
       POSTGRES_USER: djbilal
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD in .env}"
       POSTGRES_DB: djbilal_db
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -15,22 +15,20 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    volumes:
-      - ./backend:/app
     environment:
-      DATABASE_URL: "postgresql+asyncpg://djbilal:password@postgres:5432/djbilal_db"
-      ENVIRONMENT: "${ENVIRONMENT:-development}"
-      SECRET_KEY: "${SECRET_KEY:-change-me-in-production}"
-      FRONTEND_ORIGINS: "${FRONTEND_ORIGINS:-http://localhost:3000,http://localhost:5173,http://localhost:4173}"
-      FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
-      ADMIN_EMAIL: "${ADMIN_EMAIL:-gbilal1717@gmail.com}"
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-change-me-in-production}"
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL in .env}"
+      ENVIRONMENT: "${ENVIRONMENT:-production}"
+      SECRET_KEY: "${SECRET_KEY:?Set a unique SECRET_KEY in .env}"
+      FRONTEND_ORIGINS: "${FRONTEND_ORIGINS:?Set exact frontend origins in .env}"
+      FRONTEND_URL: "${FRONTEND_URL:?Set FRONTEND_URL in .env}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set a unique ADMIN_PASSWORD in .env}"
       RESEND_API_KEY: "${RESEND_API_KEY:-}"
       FROM_EMAIL: "${FROM_EMAIL:-onboarding@resend.dev}"
     depends_on:
       - postgres
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     networks:
       - app-network
 

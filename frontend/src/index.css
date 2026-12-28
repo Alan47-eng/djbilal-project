@@ -8,105 +8,80 @@
   box-sizing: border-box;
 }
 
+:root {
+  --brand-primary: #a95640;
+  --brand-highlight: #e2a18e;
+  --surface-base: #151614;
+  --surface-raised: #20211f;
+}
+
 body {
   @apply text-[#f3f0e9];
   min-height: 100vh;
-  background-color: #101214;
-  background-image: linear-gradient(155deg, #171a1d 0%, #111416 48%, #0d0f11 100%);
-  background-attachment: fixed;
+  background-color: var(--surface-base);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Noto Sans Arabic',
+    'Noto Naskh Arabic', 'Tahoma', 'Helvetica Neue',
     sans-serif;
+  line-height: 1.5;
 }
 
-html {
-  scroll-behavior: smooth;
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--brand-highlight);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 .store-shell {
   min-height: 100vh;
-  background: linear-gradient(180deg, rgba(25, 30, 33, 0.12) 0%, rgba(10, 12, 14, 0.24) 100%);
+  background: var(--surface-base);
 }
 
 .store-header {
-  background: rgba(18, 21, 23, 0.96);
+  background: #191a18;
   box-shadow: 0 8px 24px rgba(4, 6, 8, 0.22);
 }
 
 .promo-strip {
-  overflow: hidden;
-  border-bottom: 1px solid rgba(200, 100, 75, 0.2);
-  background: #291f1d;
-  color: #e8b3a4;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  border-bottom: 1px solid rgba(200, 100, 75, 0.24);
+  background: #241d1a;
+  color: #e2a18e;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .promo-strip__track {
   display: flex;
-  width: max-content;
-  min-height: 2rem;
+  min-height: 2.25rem;
   align-items: center;
-  animation: promo-scroll 28s linear infinite;
+  justify-content: center;
+  padding-inline: 1rem;
+  text-align: center;
 }
 
 .promo-strip__track span {
-  flex: 0 0 auto;
-  padding-inline: 2rem;
-  white-space: nowrap;
-}
-
-@keyframes promo-scroll {
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .promo-strip__track {
-    animation: none;
-    width: 100%;
-    justify-content: center;
-  }
-
-  .promo-strip__track span {
-    white-space: normal;
-    text-align: center;
-  }
-
-  .promo-strip__track span[aria-hidden='true'] {
-    display: none;
-  }
+  max-width: 72rem;
+  line-height: 1.4;
 }
 
 .store-section-heading {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(251, 121, 84, 0.2);
-  border-radius: 1.25rem;
-  background:
-    radial-gradient(ellipse at 12% 50%, rgba(217, 67, 36, 0.14), transparent 25rem),
-    linear-gradient(115deg, rgba(34, 39, 42, 0.96), rgba(23, 27, 29, 0.96));
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.035), 0 14px 32px rgba(4, 6, 8, 0.18);
-}
-
-.store-section-heading::before {
-  position: absolute;
-  top: 50%;
-  left: 7%;
-  width: 176px;
-  height: 176px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, #fb7954 0 3px, rgba(251, 121, 84, 0.72) 4px 10px, transparent 11px),
-    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.12) 0 1px, transparent 1px 8px),
-    radial-gradient(circle, #343a3d 0%, #202528 68%);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
-  content: '';
-  opacity: 0.72;
-  transform: translateY(-50%) rotate(-12deg);
+  border: 1px solid rgba(200, 100, 75, 0.22);
+  border-inline-start: 4px solid var(--brand-primary);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
 }
 
 .album-grid {
@@ -121,26 +96,16 @@ html {
 }
 
 .album-cover-placeholder {
-  background:
-    radial-gradient(circle at 74% 24%, rgba(255, 155, 120, 0.3), transparent 17%),
-    radial-gradient(ellipse at 24% 85%, rgba(35, 122, 128, 0.3), transparent 36%),
-    linear-gradient(135deg, #4a2d2b 0%, #28363a 52%, #202326 100%);
+  background: #27231f;
 }
 
-.album-cover-placeholder::after {
-  position: absolute;
-  inset: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), transparent 42%, rgba(12, 13, 12, 0.28));
-  content: '';
-  pointer-events: none;
-}
-
-@media (max-width: 640px) {
-  .store-section-heading::before {
-    left: 4%;
-    width: 112px;
-    height: 112px;
-    opacity: 0.32;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

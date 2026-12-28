@@ -1,24 +1,5 @@
 ﻿import axios from 'axios';
 
-const AUTH_TOKEN_KEY = 'djbilal_auth_token';
-
-export const getAuthToken = () => {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(AUTH_TOKEN_KEY)
-    || sessionStorage.getItem(AUTH_TOKEN_KEY);
-};
-
-export const setAuthToken = (token, rememberMe = false) => {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(AUTH_TOKEN_KEY);
-  sessionStorage.removeItem(AUTH_TOKEN_KEY);
-  if (token) {
-    const storage = rememberMe ? localStorage : sessionStorage;
-    storage.setItem(AUTH_TOKEN_KEY, token);
-    return;
-  }
-};
-
 const inferLocalBackendUrl = () => {
   if (typeof window === 'undefined') return 'http://localhost:8000';
 
@@ -47,25 +28,6 @@ const api = axios.create({
   baseURL: apiBaseUrl,
   withCredentials: true,
 });
-
-api.interceptors.request.use((config) => {
-  const token = getAuthToken();
-  if (token) {
-    config.headers = config.headers || {};
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      setAuthToken(null);
-    }
-    return Promise.reject(error);
-  }
-);
 
 export const resolveAssetUrl = (url) => {
   if (!url) return url;

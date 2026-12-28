@@ -80,6 +80,56 @@ async def test_login_rate_limit_is_enforced(client):
     assert responses[5].status_code == 429
 
 
+@pytest.mark.asyncio
+async def test_security_headers_are_set(client):
+    response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+
+
+@pytest.mark.asyncio
+async def test_track_listing_uses_bounded_newest_first_pages(client, test_db):
+    _, session_factory = test_db
+    async with session_factory() as session:
+        session.add_all(
+            [
+                Track(
+                    title=f"Paged Track {index}",
+                    artist="DJ Bilal",
+                    price=1.99,
+                    preview_url=f"https://example.com/preview-{index}.mp3",
+                    full_file_path=f"https://example.com/full-{index}.mp3",
+                    whop_plan_id=f"plan_paged_{index}",
+                )
+                for index in range(3)
+            ]
+        )
+        await session.commit()
+
+    first_page = await client.get("/tracks", params={"limit": 2, "offset": 0})
+    second_page = await client.get("/tracks", params={"limit": 2, "offset": 2})
+
+    assert first_page.status_code == 200
+    assert second_page.status_code == 200
+    assert len(first_page.json()) == 2
+    assert len(second_page.json()) == 1
+    assert first_page.json()[0]["id"] > first_page.json()[1]["id"]
+    assert first_page.json()[-1]["id"] > second_page.json()[0]["id"]
+    assert (await client.get("/tracks", params={"limit": 201})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_track_listing_rate_limit_is_enforced(client):
+    responses = [await client.get("/tracks") for _ in range(61)]
+
+    assert all(response.status_code == 200 for response in responses[:60])
+    assert responses[60].status_code == 429
+
+
 async def create_user_record(session, email, password, is_admin=False, full_name=None):
     user = User(
         email=email,
@@ -668,8 +718,9 @@ class TestLoginEndpoint:
         
         assert response.status_code == 200
         data = response.json()
-        assert "access_token" in data
-        assert data["token_type"] == "bearer"
+        assert data == {"status": "ok"}
+        assert response.cookies.get("access_token")
+        assert "httponly" in response.headers["set-cookie"].lower()
     
     @pytest.mark.asyncio
     async def test_login_invalid_password(self, client):
@@ -734,7 +785,7 @@ class TestMeEndpoint:
             "/login",
             json={"email": email, "password": password}
         )
-        token = login_response.json()["access_token"]
+        token = login_response.cookies.get("access_token")
         
         # Get profile
         response = await client.get(
@@ -814,7 +865,7 @@ class TestCreateTrackAuthentication:
             "/login",
             json={"email": email, "password": password}
         )
-        token = login_response.json()["access_token"]
+        token = login_response.cookies.get("access_token")
         
         response = await client.post(
             "/tracks",
@@ -842,7 +893,7 @@ class TestCreateTrackAuthentication:
             "/login",
             json={"email": "admin@example.com", "password": "Admin123!"}
         )
-        token = login_response.json()["access_token"]
+        token = login_response.cookies.get("access_token")
 
         response = await client.post(
             "/tracks",
@@ -881,7 +932,7 @@ class TestUserAdminEndpoints:
             "/login",
             json={"email": email, "password": password}
         )
-        token = login_response.json()["access_token"]
+        token = login_response.cookies.get("access_token")
 
         response = await client.get(
             "/users",
@@ -925,7 +976,7 @@ class TestProfilePhoto:
             "/login",
             json={"email": "profile-admin@example.com", "password": "password123"},
         )
-        token = login.json()["access_token"]
+        token = login.cookies.get("access_token")
         uploaded = await client.post(
             "/profile/photo",
             headers={"Authorization": f"Bearer {token}"},
@@ -954,7 +1005,7 @@ class TestProfilePhoto:
             "/login",
             json={"email": "profile-member@example.com", "password": "password123"},
         )
-        token = login.json()["access_token"]
+        token = login.cookies.get("access_token")
         response = await client.post(
             "/profile/photo",
             headers={"Authorization": f"Bearer {token}"},
@@ -980,7 +1031,7 @@ class TestAdminRoleManagement:
             "/login",
             json={"email": admin.email, "password": "Admin123!"},
         )
-        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        headers = {"Authorization": f"Bearer {login.cookies.get('access_token')}"}
 
         promote = await client.put(
             f"/api/v1/users/{target.id}/role",
@@ -1013,7 +1064,7 @@ class TestAdminRoleManagement:
         response = await client.put(
             f"/api/v1/users/{admin.id}/role",
             json={"role": "user"},
-            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+            headers={"Authorization": f"Bearer {login.cookies.get('access_token')}"},
         )
 
         assert response.status_code == 400
@@ -1040,7 +1091,7 @@ class TestAdminRoleManagement:
         response = await client.put(
             f"/api/v1/users/{target.id}/role",
             json={"role": "admin"},
-            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+            headers={"Authorization": f"Bearer {login.cookies.get('access_token')}"},
         )
 
         assert response.status_code == 403
@@ -1063,7 +1114,7 @@ class TestAdminRoleManagement:
         response = await client.put(
             f"/api/v1/users/{target.id}/role",
             json={"role": "superadmin"},
-            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+            headers={"Authorization": f"Bearer {login.cookies.get('access_token')}"},
         )
 
         assert response.status_code == 422
@@ -1147,7 +1198,7 @@ class TestFreeDownloads:
             "/login",
             json={"email": "upload-admin@example.com", "password": "password123"},
         )
-        token = login_response.json()["access_token"]
+        token = login_response.cookies.get("access_token")
 
         response = await client.post(
             "/tracks/upload",
@@ -1251,8 +1302,8 @@ class TestEdgeCases:
         assert response1.status_code == 200
         assert response2.status_code == 200
         # Tokens should be different
-        token1 = response1.json()["access_token"]
-        token2 = response2.json()["access_token"]
+        token1 = response1.cookies.get("access_token")
+        token2 = response2.cookies.get("access_token")
         # Tokens might be different due to different exp times
         assert len(token1) > 0
         assert len(token2) > 0

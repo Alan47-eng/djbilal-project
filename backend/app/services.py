@@ -225,6 +225,12 @@ class TrackService:
         """Get all tracks."""
         return await self.repo.get_all(session)
 
+    async def get_tracks_page(
+        self, session: AsyncSession, offset: int, limit: int
+    ) -> list[Track]:
+        """Get a bounded, newest-first page of tracks."""
+        return await self.repo.get_page(session, offset, limit)
+
     async def update_track(
         self,
         session: AsyncSession,

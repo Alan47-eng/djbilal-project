@@ -66,3 +66,14 @@ class TrackRepository(BaseRepository[Track]):
 
     def __init__(self) -> None:
         super().__init__(Track)
+
+    async def get_page(
+        self, session: AsyncSession, offset: int, limit: int
+    ) -> list[Track]:
+        result = await session.execute(
+            select(Track)
+            .order_by(Track.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(result.scalars().all())

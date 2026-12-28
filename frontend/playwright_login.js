@@ -1,6 +1,12 @@
 const { chromium } = require('playwright');
 
 (async () => {
+  const email = process.env.E2E_ADMIN_EMAIL;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!email || !password) {
+    throw new Error('Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD before running this script.');
+  }
+
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   const errors = [];
@@ -15,8 +21,8 @@ const { chromium } = require('playwright');
   await signInButton.click();
   await page.waitForSelector('input[type="email"]', { timeout: 15000 });
   console.log('BUTTON_NAMES=' + JSON.stringify(await page.locator('button').allTextContents()));
-  await page.fill('input[type="email"]', 'gbilal1717@gmail.com');
-  await page.fill('input[type="password"]', 'DjBilal@2026');
+  await page.fill('input[type="email"]', email);
+  await page.fill('input[type="password"]', password);
   const submitButtons = page.locator('button').filter({ hasText: /تسجيل الدخول|Sign In|Login|Create Account|Register/i });
   console.log('SUBMIT_COUNT=' + await submitButtons.count());
   await submitButtons.last().click();

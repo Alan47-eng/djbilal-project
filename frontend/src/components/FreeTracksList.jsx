@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Play, Gift } from 'lucide-react';
+import { Download, Play, Gift, Disc3 } from 'lucide-react';
 import { resolveAssetUrl } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 import { getApiErrorMessage } from '../utils/errors';
@@ -107,6 +107,7 @@ const FreeTracksList = ({ tracks, onPlay }) => {
             key={item.id}
             type="button"
             onClick={() => setActiveCategory(item.id)}
+            aria-pressed={activeCategory === item.id}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
               activeCategory === item.id
                 ? 'bg-violet-600 text-white'
@@ -142,14 +143,16 @@ const FreeTracksList = ({ tracks, onPlay }) => {
                   src={resolveAssetUrl(track.cover_image_url)}
                   alt={track.title}
                   className="w-full h-full object-cover"
+                  loading="lazy"
+                  decoding="async"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
-                  <Gift size={24} className="text-violet-300" />
+                  <Disc3 size={24} className="text-violet-300" aria-hidden="true" />
                 </div>
               )}
               {/* FREE badge */}
-              <span className="absolute left-1 top-1 rounded-md bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow">
+              <span className={`absolute ${lang === 'ar' ? 'right-1' : 'left-1'} top-1 rounded-md bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow`}>
                 {t.free}
               </span>
             </div>
@@ -179,6 +182,7 @@ const FreeTracksList = ({ tracks, onPlay }) => {
               <button
                 type="button"
                 onClick={() => onPlay(track)}
+                aria-label={`${t.preview}: ${track.title}`}
                 className="rounded-lg border border-[#41464b] bg-[#292d31] p-2 text-slate-300 transition-colors hover:bg-[#363b40] hover:text-white"
                 title={t.preview}
               >

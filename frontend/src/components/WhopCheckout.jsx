@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { loadWhop } from '@whop/elements';
 import { Checkout, CheckoutElement, WhopElements } from '@whop/elements-react';
 
-const whopElements = loadWhop();
-
 const WhopCheckout = ({ order, returnUrl }) => {
+  const whopElements = useMemo(() => loadWhop(), []);
+
   const handleComplete = (result) => {
     if (result.result !== 'payment') return;
 

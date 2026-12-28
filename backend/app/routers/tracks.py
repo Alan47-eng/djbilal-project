@@ -2,7 +2,17 @@ import logging
 import mimetypes
 
 from mutagen import MutagenError
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +22,7 @@ from ..database import get_session
 from ..dependencies import get_storage_service, get_track_service
 from ..interfaces import BaseStorageService
 from ..models import Purchase, Track, User
+from ..rate_limit import limiter
 from ..services import TrackService
 from ..utils import (
     AUDIO_EXTENSIONS,
@@ -78,7 +89,9 @@ async def create_track(
 
 
 @router.post("/backfill-durations")
+@limiter.limit("3/hour")
 async def backfill_track_durations(
+    request: Request,
     current_user: User = Depends(auth.get_current_user),
     session: AsyncSession = Depends(get_session),
     storage_service: BaseStorageService = Depends(get_storage_service),
@@ -362,11 +375,15 @@ async def delete_track(
 
 
 @router.get("", response_model=list[schemas.TrackResponse])
+@limiter.limit("60/minute")
 async def list_tracks(
+    request: Request,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
     track_service: TrackService = Depends(get_track_service),
 ) -> list[schemas.TrackResponse]:
-    tracks = await track_service.get_all_tracks(session)
+    tracks = await track_service.get_tracks_page(session, offset, limit)
     return [_track_response(track) for track in tracks]
 
 

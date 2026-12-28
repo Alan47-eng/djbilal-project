@@ -111,8 +111,8 @@ const AudioPlayer = ({ track, isPlaying, onPlayPause }) => {
         aria-label={t.seek}
         className="block h-1 w-full cursor-pointer appearance-none disabled:cursor-default"
         style={{
-          background: `linear-gradient(to right, #ed5b38 0%, #ed5b38 ${progress}%, #475569 ${progress}%, #475569 100%)`,
-          accentColor: '#ed5b38',
+          background: `linear-gradient(to right, var(--brand-primary) 0%, var(--brand-primary) ${progress}%, #475569 ${progress}%, #475569 100%)`,
+          accentColor: 'var(--brand-primary)',
         }}
       />
 

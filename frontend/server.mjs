@@ -23,14 +23,22 @@ const mimeTypes = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-async function sendFile(res, filePath) {
+async function sendFile(res, filePath, statusCode = 200) {
   const ext = path.extname(filePath).toLowerCase();
   const data = await readFile(filePath);
-  res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
+  res.writeHead(statusCode, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
   res.end(data);
 }
 
 const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+
   try {
     const requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     let pathname = decodeURIComponent(requestUrl.pathname);
@@ -56,10 +64,16 @@ const server = http.createServer(async (req, res) => {
       // Fall through to SPA fallback.
     }
 
-    await sendFile(res, path.join(distRoot, 'index.html'));
+    if (pathname.startsWith('/reset-password')) {
+      await sendFile(res, path.join(distRoot, 'index.html'));
+      return;
+    }
+
+    await sendFile(res, path.join(distRoot, '404.html'), 404);
   } catch (error) {
+    console.error('Static server request failed:', error);
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end(`Server error: ${error.message}`);
+    res.end('Internal server error');
   }
 });
 

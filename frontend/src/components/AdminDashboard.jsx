@@ -713,7 +713,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                 {tab === 'users' && (
                   <div className="overflow-hidden rounded-xl border border-slate-800">
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[680px] text-left text-sm">
+                      <table className="w-full min-w-[680px] text-start text-sm">
                         <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
                           <tr><th className="px-5 py-4">{t.email}</th><th className="px-5 py-4">{t.name}</th><th className="px-5 py-4">{t.role}</th><th className="px-5 py-4 text-end">{t.action}</th></tr>
                         </thead>
@@ -751,7 +751,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                     </form>
                     <div className="overflow-hidden rounded-xl border border-slate-800">
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[850px] text-left text-sm">
+                        <table className="w-full min-w-[850px] text-start text-sm">
                           <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-4 py-4">{t.albums}</th><th className="px-4 py-4">{t.albumCover}</th><th className="px-4 py-4">{t.releaseDate}</th><th className="px-4 py-4 text-end">{t.operations}</th></tr></thead>
                           <tbody className="divide-y divide-slate-800">
                             {albums.map((album) => {
@@ -896,7 +896,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
 
                     <div className="overflow-hidden rounded-xl border border-slate-800">
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[850px] text-left text-sm">
+                        <table className="w-full min-w-[850px] text-start text-sm">
                           <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-4 py-4">{t.track}</th><th className="px-4 py-4">{t.albums}</th><th className="px-4 py-4">{t.price}</th><th className="px-4 py-4">{t.whopPlanId}</th><th className="px-4 py-4 text-end">{t.operations}</th></tr></thead>
                           <tbody className="divide-y divide-slate-800">
                             {filteredTracks.map((track) => {

@@ -102,6 +102,28 @@ def _signature(secret: str, webhook_id: str, timestamp: str, body: bytes) -> str
     return f"v1,{base64.b64encode(digest).decode()}"
 
 
+@pytest.mark.asyncio
+async def test_checkout_order_creation_rate_limits_users_and_guests(whop_client):
+    client, _session_factory = whop_client
+
+    user_responses = [
+        await client.post("/api/v1/whop/orders", json={"track_ids": [1]})
+        for _ in range(11)
+    ]
+    guest_responses = [
+        await client.post(
+            "/api/v1/whop/guest/orders",
+            json={"email": "guest@example.com", "track_ids": [1]},
+        )
+        for _ in range(6)
+    ]
+
+    assert [response.status_code for response in user_responses[:10]] == [200] * 10
+    assert user_responses[10].status_code == 429
+    assert [response.status_code for response in guest_responses[:5]] == [200] * 5
+    assert guest_responses[5].status_code == 429
+
+
 def test_whop_signature_accepts_valid_and_rejects_stale_signatures():
     secret = "ws_whop-webhook-test-key"
     body = b'{"type":"payment.succeeded"}'
@@ -364,7 +386,7 @@ async def test_signed_payment_webhook_delivers_tracks_idempotently(
 
 
 @pytest.mark.asyncio
-async def test_discounted_multi_item_payment_delivers_tracks(whop_client, monkeypatch):
+async def test_discounted_multi_item_payment_is_rejected(whop_client, monkeypatch):
     client, session_factory = whop_client
     order_response = await client.post(
         "/api/v1/whop/orders",
@@ -410,15 +432,15 @@ async def test_discounted_multi_item_payment_delivers_tracks(whop_client, monkey
     )
 
     assert response.status_code == 200
-    assert response.json() == {"status": "success"}
+    assert response.json() == {"status": "rejected"}
     async with session_factory() as session:
         order = await session.scalar(
             select(Order).where(Order.platform_order_id == order_id)
         )
         purchases = (await session.scalars(select(Purchase))).all()
-        assert order.status == "success"
-        assert order.whop_payment_id == "pay-discounted-multi-item"
-        assert {purchase.track_id for purchase in purchases} == {1, 2}
+        assert order.status == "failed"
+        assert order.whop_payment_id is None
+        assert purchases == []
 
 
 @pytest.mark.asyncio

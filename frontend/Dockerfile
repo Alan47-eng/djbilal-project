@@ -2,14 +2,14 @@ FROM node:18-alpine
 
 WORKDIR /app
 
-ENV NODE_ENV=development
-
 COPY package*.json ./
-RUN npm install --force
+RUN npm ci
 
 COPY . .
 
 RUN npm run build
+
+ENV NODE_ENV=production
 
 EXPOSE 4173
 

@@ -152,7 +152,7 @@ const AuthModal = ({
   const requestReset = async () => {
     setResetMessage(null);
     if (!email) {
-      setResetMessage(lang === 'ar' ? 'Lütfen önce e-posta girin.' : 'Please enter your email first.');
+      setResetMessage(lang === 'ar' ? 'يرجى إدخال بريدك الإلكتروني أولاً.' : 'Please enter your email first.');
       return;
     }
     try {
@@ -179,15 +179,20 @@ const AuthModal = ({
       <div
         className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        dir={lang === 'ar' ? 'rtl' : 'ltr'}
       >
         <div className="mb-6 flex items-center justify-between">
-          <h3 className="text-2xl font-bold text-white">
+          <h2 id="auth-modal-title" className="text-2xl font-bold text-white">
             {activeTab === 'login' ? t.signIn : t.signUp}
-          </h3>
+          </h2>
           <button
             type="button"
             onClick={onClose}
             className="rounded-full p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
           >
             <X size={18} />
           </button>
@@ -229,9 +234,10 @@ const AuthModal = ({
         {verificationPending ? (
           <form onSubmit={verifyEmailCode} className="space-y-4">
             <p className="text-sm text-slate-200">{t.verificationSent}</p>
-            <label className="block space-y-1 text-sm text-slate-300">
+            <label htmlFor="auth-verification-email" className="block space-y-1 text-sm text-slate-300">
               {t.email}
             <input
+              id="auth-verification-email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -240,6 +246,7 @@ const AuthModal = ({
             />
             </label>
             <input
+              id="auth-verification-code"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -248,6 +255,7 @@ const AuthModal = ({
               value={verificationCode}
               onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder={t.verificationCode}
+              aria-label={t.verificationCode}
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-center text-2xl tracking-[0.5em] text-white placeholder:text-sm placeholder:tracking-normal"
               required
             />
@@ -274,38 +282,52 @@ const AuthModal = ({
           </form>
         ) : <form onSubmit={handleSubmit} className="space-y-4">
           {activeTab === 'register' && (
+            <label htmlFor="auth-full-name" className="block space-y-1 text-sm text-slate-300">
+              {t.fullName}
+              <input
+                id="auth-full-name"
+                type="text"
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                autoComplete="name"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-white placeholder-slate-500"
+                required
+              />
+            </label>
+          )}
+          <label htmlFor="auth-email" className="block space-y-1 text-sm text-slate-300">
+            {t.email}
             <input
-              type="text"
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-              placeholder={t.fullName}
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="email"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-white placeholder-slate-500"
               required
             />
-          )}
-          <input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder={t.email}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-white placeholder-slate-500"
-            required
-          />
+          </label>
           <div className="relative w-full">
+            <label htmlFor="auth-password" className="mb-1 block text-sm text-slate-300">
+              {t.password}
+            </label>
             <input
+              id="auth-password"
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder={t.password}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 py-3 pl-12 pr-4 text-white placeholder-slate-500"
+              autoComplete={activeTab === 'register' ? 'new-password' : 'current-password'}
+              className={`w-full rounded-lg border border-slate-700 bg-slate-950 py-3 text-white placeholder-slate-500 ${lang === 'ar' ? 'pl-4 pr-12 text-right' : 'pl-12 pr-4'}`}
               required
             />
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-label={lang === 'ar'
+                ? showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
+                : showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
-              className="absolute left-[15px] top-1/2 z-10 -translate-y-1/2 cursor-pointer text-[#ccc] hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
+              className={`absolute top-1/2 z-10 -translate-y-1/2 cursor-pointer text-[#ccc] hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-400 ${lang === 'ar' ? 'right-[15px]' : 'left-[15px]'}`}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

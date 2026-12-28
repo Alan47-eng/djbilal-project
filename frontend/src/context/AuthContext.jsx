@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import api, { getAuthToken, setAuthToken } from '../api';
+import api from '../api';
 import { getApiErrorMessage } from '../utils/errors';
 
 const AuthContext = createContext(null);
@@ -10,13 +10,6 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) {
-      setUser(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
     fetchUser();
   }, []);
 
@@ -35,7 +28,6 @@ export function AuthProvider({ children }) {
       } else {
         setError(null);
       }
-      setAuthToken(null);
       return { success: false, error: errorMessage || 'Authentication failed' };
     } finally {
       setLoading(false);
@@ -48,18 +40,13 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password, rememberMe = false) => {
     try {
-      const response = await api.post('/login', {
+      await api.post('/login', {
         email,
         password,
         remember_me: rememberMe,
       });
-      const token = response.data?.access_token;
-      if (token) {
-        setAuthToken(token, rememberMe);
-      }
       const userResult = await fetchUser();
       if (!userResult.success) {
-        setAuthToken(null);
         return userResult;
       }
       setError(null);
@@ -67,7 +54,6 @@ export function AuthProvider({ children }) {
     } catch (err) {
       const errorMsg = getApiErrorMessage(err, 'Login failed');
       setError(errorMsg);
-      setAuthToken(null);
       return { success: false, error: errorMsg };
     }
   };
@@ -94,7 +80,6 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     api.post('/logout').catch(() => {});
-    setAuthToken(null);
     setUser(null);
     setError(null);
   };

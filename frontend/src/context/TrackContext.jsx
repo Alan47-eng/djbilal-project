@@ -3,6 +3,7 @@ import api from '../api';
 import { getApiErrorMessage } from '../utils/errors';
 
 const TrackContext = createContext(null);
+const TRACK_PAGE_SIZE = 200;
 
 export function TrackProvider({ children }) {
   const [tracks, setTracks] = useState([]);
@@ -16,8 +17,18 @@ export function TrackProvider({ children }) {
   const fetchTracks = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/tracks');
-      setTracks(response.data);
+      const allTracks = [];
+      let offset = 0;
+      let page;
+      do {
+        const response = await api.get('/tracks', {
+          params: { offset, limit: TRACK_PAGE_SIZE },
+        });
+        page = response.data;
+        allTracks.push(...page);
+        offset += page.length;
+      } while (page.length === TRACK_PAGE_SIZE);
+      setTracks(allTracks);
       setError(null);
     } catch (err) {
       if (!err.response) {

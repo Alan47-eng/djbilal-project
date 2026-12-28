@@ -55,6 +55,7 @@ const AboutSection = () => {
   const { user } = useAuth();
   const [profilePhotoUrl, setProfilePhotoUrl] = useState(null);
   const [photoError, setPhotoError] = useState(null);
+  const [photoNotice, setPhotoNotice] = useState(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   useEffect(() => {
@@ -80,11 +81,16 @@ const AboutSection = () => {
     formData.append('photo', photo);
     setUploadingPhoto(true);
     setPhotoError(null);
+    setPhotoNotice(null);
     try {
       const response = await api.post('/profile/photo', formData);
       setProfilePhotoUrl(response.data.image_url);
+      setPhotoNotice(lang === 'ar' ? 'تم تحديث صورة الملف الشخصي.' : 'Profile photo updated.');
     } catch (error) {
-      setPhotoError(getApiErrorMessage(error, 'Could not upload profile photo'));
+      setPhotoError(getApiErrorMessage(
+        error,
+        lang === 'ar' ? 'تعذر رفع صورة الملف الشخصي.' : 'Could not upload profile photo',
+      ));
     } finally {
       setUploadingPhoto(false);
       event.target.value = '';
@@ -94,45 +100,29 @@ const AboutSection = () => {
   const t = {
     role: lang === 'ar' ? 'منتج · ميكس وماستر · صانع إيقاعات' : 'Producer · Mixing & Mastering · Beat Maker',
     tagline: lang === 'ar'
-      ? '🎚️ تراكات مرخصة · حلول مخصصة للميكس والماستر · إيقاعات خالية من حقوق الملكية'
-      : '🎚️ Licensed instrumentals · Custom mixing/mastering solutions · Royalty-free beats',
+      ? 'ريمكسات عربية · موسيقى إلكترونية · إصدارات للأعراس'
+      : 'Arabic DJ remixes · Electronic music · Wedding releases',
     bio: lang === 'ar'
-      ? `DJ Bilal Hamsho (دي جي بلال حمشو) هو دي جي ومنتج موسيقي سوري يتمتع بخبرة تتجاوز 20 عاماً في مجال الـDJ والـMusic Production، ويُعد من الأسماء البارزة في مجال الموسيقى الإلكترونية والـDJing في سوريا.
-
-يتميز بلال حمشو بأسلوبه الخاص في تقديم الـRemixes والـMashups والـMixes، مع تركيز على دمج الموسيقى الشرقية والعربية مع أنماط الموسيقى الإلكترونية الحديثة، وخاصة Afro House وHouse وEDM، إلى جانب الموسيقى العربية والمهرجانات والدبكات السورية واللبنانية.
-
-حقق DJ Bilal Hamsho مئات الملايين من المشاهدات والاستماعات عبر مختلف المنصات الرقمية، ويمتلك حضوراً واسعاً على منصات التواصل الاجتماعي والمنصات الموسيقية العالمية، حيث تتوفر أعماله وMixes الخاصة به عبر YouTube وSpotify وAnghami وApple Music وSoundCloud وغيرها.
-
-ويُعد بلال حمشو أول DJ سوري يحصل على الدرع الفضي من YouTube (Silver Creator Award)، كإنجاز يعكس حجم حضوره وانتشاره على المنصة.
-
-ولا يقتصر نشاط بلال حمشو على الأداء والإنتاج الموسيقي، بل يعمل أيضاً في مجال التعليم والتدريب الموسيقي، حيث يقدم دورات متخصصة في تعليم الـDJ والـMixing، بالإضافة إلى دورات Music Production وتعليم صناعة وإنتاج الموسيقى، مع تدريب عملي على تقنيات الـMixing والـMastering وبرامج الإنتاج الموسيقي.
-
-كما يمتد نشاطه إلى الحفلات والأعراس والمناسبات الخاصة، حيث يقدم عروضاً موسيقية تجمع بين الخبرة الطويلة في مجال الـDJ والأفكار الحديثة في الإنتاج والأداء، مع القدرة على التعامل مع مختلف أنواع الجمهور والمناسبات.
-
-DJ Bilal Hamsho هو مشروع موسيقي متكامل يجمع بين DJing، Music Production، Remixing، Performance والتعليم الموسيقي، بخبرة تتجاوز عقدين من الزمن وحضور رقمي واسع، مع توجه مستمر نحو تطوير الموسيقى العربية وتقديمها بأسلوب إلكتروني عصري.`
-      : 'Hi! I am DJ Bilal — a production artist with years of experience across live stages and studio sessions. I create professional beats and instrumentals across a wide range of styles, from electronic music to hip-hop. Every track is carefully mixed and mastered to deliver top-level quality. Whether you want a ready-to-use beat or a custom offer for your project, you are in the right place.',
+      ? 'بلال حمشو دي جي ومنتج موسيقي سوري، يمزج في أعماله بين الألحان العربية وأنماط مثل Afro House وHouse والموسيقى الإلكترونية. يعمل على الإنتاج والميكس والماستر، ويقدم عروضاً موسيقية ودورات لتعليم الـDJ والإنتاج.'
+      : 'DJ Bilal Hamsho is a Syrian DJ and producer whose work brings Arabic melodies together with Afro House, House and electronic music. Alongside producing and mixing tracks, he performs at events and teaches DJing and music production.',
     howWorks: lang === 'ar' ? 'استمع وتصفّح' : 'Listen and explore',
     howWorksDesc: lang === 'ar'
       ? 'استمع إلى معاينات المقاطع وتصفّح الإصدارات والتنزيلات المجانية.'
       : 'Listen to track previews and explore releases and free downloads.',
     contact: lang === 'ar' ? 'التواصل' : 'Contact',
-    years: lang === 'ar' ? 'سنوات الخبرة' : 'Years of Experience',
-    released: lang === 'ar' ? 'إصدارات الإيقاعات' : 'Released Beats',
-    clients: lang === 'ar' ? 'عملاء سعداء' : 'Happy Clients',
     follow: lang === 'ar' ? 'تابعني' : 'Follow Me',
   };
   return (
     <section className="max-w-4xl mx-auto">
-      <div className="rounded-3xl border border-slate-700 bg-gradient-to-br from-slate-800 to-slate-900 overflow-hidden shadow-2xl">
-        {/* Hero banner */}
-        <div className="h-32 bg-gradient-to-r from-[#773d35] via-[#263d43] to-slate-900 sm:h-36" />
+      <div className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#1d1e1c]">
+        <div className="h-16 border-b border-white/[0.08] bg-[#24211e] sm:h-20" />
 
-        <div className="px-4 sm:px-8 pb-8 sm:pb-10">
+        <div className="px-4 pb-8 sm:px-8 sm:pb-10">
           {/* Avatar */}
           <div className="flex flex-col gap-4 -mt-14 mb-6 sm:-mt-16 sm:flex-row sm:items-end sm:gap-6">
-            <div className="relative h-28 w-28 flex-shrink-0 overflow-hidden rounded-2xl border-4 border-slate-800 bg-gradient-to-br from-[#d94324] to-[#28656a] shadow-lg sm:h-36 sm:w-36">
+            <div className="relative h-28 w-28 flex-shrink-0 overflow-hidden rounded-xl border-4 border-[#1d1e1c] bg-[#302520] sm:h-36 sm:w-36">
               {profilePhotoUrl ? (
-                <img src={resolveAssetUrl(profilePhotoUrl)} alt="DJ Bilal" className="w-full h-full object-cover" />
+                <img src={resolveAssetUrl(profilePhotoUrl)} alt="DJ Bilal" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center">
                   <Music2 className="h-10 w-10 text-white" aria-hidden="true" />
@@ -141,7 +131,7 @@ DJ Bilal Hamsho هو مشروع موسيقي متكامل يجمع بين DJing�
               {user?.is_admin && (
                 <label
                   title={lang === 'ar' ? 'تغيير الصورة' : 'Change profile photo'}
-                  className="absolute bottom-1 right-1 cursor-pointer rounded-full bg-slate-950/90 p-2 text-white shadow hover:bg-purple-700"
+                  className={`absolute bottom-1 ${lang === 'ar' ? 'left-1' : 'right-1'} cursor-pointer rounded-full bg-slate-950/90 p-2 text-white shadow hover:bg-purple-700`}
                 >
                   <Camera size={16} />
                   <input
@@ -159,9 +149,8 @@ DJ Bilal Hamsho هو مشروع موسيقي متكامل يجمع بين DJing�
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white">DJ Bilal</h2>
               <p className="text-purple-400 font-medium text-sm">{t.role}</p>
             </div>
-            {photoError && (
-              <p role="alert" className="mb-4 text-sm text-red-300">{photoError}</p>
-            )}
+            {photoError && <p role="alert" className="mb-4 text-sm text-red-300">{photoError}</p>}
+            {photoNotice && <p role="status" className="mb-4 text-sm text-emerald-300">{photoNotice}</p>}
           </div>
 
           {/* Tagline */}
@@ -175,32 +164,18 @@ DJ Bilal Hamsho هو مشروع موسيقي متكامل يجمع بين DJing�
           </p>
 
           <div className="mb-8 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-slate-700 bg-slate-800 p-4">
+            <div className="rounded-lg border border-white/[0.08] bg-[#242522] p-4">
               <h3 className="text-sm font-bold uppercase tracking-wide text-slate-200">{t.howWorks}</h3>
               <p className="mt-2 text-sm text-slate-300">
                 {t.howWorksDesc}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-700 bg-slate-800 p-4">
+            <div className="rounded-lg border border-white/[0.08] bg-[#242522] p-4">
               <h3 className="text-sm font-bold uppercase tracking-wide text-slate-200">{t.contact}</h3>
               <p className="mt-2 text-sm text-slate-300">
                 Support e-mail: <strong>gbilal1717@gmail.com</strong>
               </p>
             </div>
-          </div>
-
-          {/* Stats */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-            {[
-              { label: t.years, value: '10+' },
-              { label: t.released, value: '200+' },
-              { label: t.clients, value: '500+' },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-xl bg-slate-800 p-4 text-center border border-slate-700">
-                <div className="text-2xl font-extrabold text-purple-400">{stat.value}</div>
-                <div className="text-xs text-slate-400 mt-1">{stat.label}</div>
-              </div>
-            ))}
           </div>
 
           {/* Social links */}

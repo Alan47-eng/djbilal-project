@@ -25,6 +25,7 @@ from ..interfaces import BaseStorageService
 from ..money import price_to_minor_units
 from ..models import CartItem, Order, OrderItem, Purchase, Track, User, WhopWebhookEvent
 from ..order_delivery import deliver_order as _deliver_order
+from ..rate_limit import limiter
 from ..utils import is_r2_object_key, normalize_media_url, resolve_uploaded_file_path
 from .dependencies import require_admin
 
@@ -481,7 +482,9 @@ async def list_purchased_tracks(
 
 
 @router.post("/whop/orders", response_model=schemas.CheckoutOrderResponse)
+@limiter.limit("10/minute")
 async def create_checkout_order(
+    request: Request,
     checkout: schemas.CheckoutOrderCreate,
     current_user: User = Depends(auth.get_current_user),
     session: AsyncSession = Depends(get_session),
@@ -496,7 +499,9 @@ async def create_checkout_order(
 @router.post(
     "/whop/guest/orders", response_model=schemas.CheckoutOrderResponse
 )
+@limiter.limit("5/minute")
 async def create_guest_checkout_order(
+    request: Request,
     checkout: schemas.GuestCheckoutOrderCreate,
     session: AsyncSession = Depends(get_session),
 ) -> schemas.CheckoutOrderResponse:
@@ -585,12 +590,16 @@ async def receive_whop_webhook(
             select(User.email).where(User.id == order.user_id)
         )
         zero_amount_test = _zero_amount_test_allowed(owner_email)
+    amount_mismatch = (
+        payment_amount_minor != order.total_amount_minor and not zero_amount_test
+    )
     if (
         payment_amount_minor is None
         or payment_amount_minor < 0
         or payment_currency != "USD"
         or order.currency != 1
         or (payment_amount_minor == 0 and not zero_amount_test)
+        or amount_mismatch
     ):
         logger.warning(
             "Rejecting Whop payment %s for order %s: charged=%s %s, expected order total=%s USD",

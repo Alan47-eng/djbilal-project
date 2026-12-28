@@ -13,6 +13,14 @@ export function LanguageProvider({ children }) {
     localStorage.setItem('app_lang', lang);
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    const isResetPasswordPage = window.location.pathname.startsWith('/reset-password');
+    document.title = isResetPasswordPage
+      ? lang === 'ar'
+        ? 'إعادة تعيين كلمة المرور | DJ Bilal Music Store'
+        : 'Reset Password | DJ Bilal Music Store'
+      : lang === 'ar'
+        ? 'دي جي بلال | ريمكسات عربية وموسيقى أعراس'
+        : 'DJ Bilal | Arabic DJ Remixes, Wedding Mixes, Remix Store';
   }, [lang]);
 
   const value = useMemo(() => ({

@@ -1,53 +1,7 @@
 import React from 'react';
-import { Play, ShoppingCart, Download, Gift } from 'lucide-react';
+import { Play, ShoppingCart, Download, Gift, Disc3 } from 'lucide-react';
 import { resolveAssetUrl } from '../api';
 import { useLanguage } from '../context/LanguageContext';
-
-function hashString(value) {
-  let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash << 5) - hash + value.charCodeAt(i);
-    hash |= 0;
-  }
-  return Math.abs(hash);
-}
-
-function escapeSvgText(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function buildCoverArt(track) {
-  const seed = hashString(`${track.title}:${track.artist}`);
-  const colors = [
-    ['#9f4935', '#263e45'],
-    ['#733d38', '#304d50'],
-    ['#b65c3f', '#3b3546'],
-    ['#77483d', '#2c5360'],
-  ];
-  const [start, end] = colors[seed % colors.length];
-  const title = track.title || 'Track';
-  const artist = track.artist || '';
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
-      <defs>
-        <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${start}" />
-          <stop offset="100%" stop-color="${end}" />
-        </linearGradient>
-      </defs>
-      <rect width="800" height="800" fill="url(#g)" />
-      <circle cx="640" cy="160" r="120" fill="rgba(255,255,255,0.14)" />
-      <circle cx="140" cy="620" r="180" fill="rgba(255,255,255,0.1)" />
-      <text x="60" y="585" fill="white" font-family="Arial, Helvetica, sans-serif" font-size="54" font-weight="700">${escapeSvgText(title)}</text>
-      <text x="60" y="640" fill="rgba(255,255,255,0.8)" font-family="Arial, Helvetica, sans-serif" font-size="30">${escapeSvgText(artist)}</text>
-      <text x="60" y="120" fill="rgba(255,255,255,0.7)" font-family="Arial, Helvetica, sans-serif" font-size="28" letter-spacing="3">DJ BILAL</text>
-    </svg>
-  `;
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-}
 
 const TrackCard = ({
   track,
@@ -69,48 +23,64 @@ const TrackCard = ({
     free: lang === 'ar' ? 'مجاني' : 'Free',
     download: lang === 'ar' ? 'تنزيل' : 'Download',
     viewGenre: lang === 'ar' ? 'عرض كل المقاطع بهذا النوع' : 'Browse all tracks in this genre',
+    brand: 'DJ BILAL',
   };
 
   return (
-    <div className="group cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#252a2d] via-[#202427] to-[#191d20] shadow-[0_10px_24px_rgba(3,5,7,0.24),inset_0_1px_rgba(255,255,255,0.03)] transition-colors duration-200 hover:border-violet-400/40">
+    <div className="group overflow-hidden rounded-xl border border-white/[0.08] bg-[#1d1e1c] transition-colors duration-200 hover:border-violet-400/50">
       {/* Track Cover / Placeholder */}
       <div className="relative aspect-square overflow-hidden bg-[#202427]">
-        <img
-          src={resolveAssetUrl(track.cover_image_url) || buildCoverArt(track)}
-          alt={`${track.title} cover`}
-          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-          loading="lazy"
-        />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101416]/75 via-transparent to-white/[0.04]" />
+        {track.cover_image_url ? (
+          <img
+            src={resolveAssetUrl(track.cover_image_url)}
+            alt={`${track.title} cover`}
+            className="h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          <div className="flex h-full flex-col justify-between bg-[#27231f] p-5 text-[#e2a18e] sm:p-6">
+            <span className="text-[10px] font-semibold tracking-[0.2em]">{t.brand}</span>
+            <div className="flex flex-col gap-3">
+              <Disc3 size={42} strokeWidth={1.2} aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="truncate text-base font-semibold text-[#f3f0e9]">{track.title}</p>
+                <p className="truncate text-sm text-slate-400">{track.artist}</p>
+              </div>
+            </div>
+          </div>
+        )}
 
-        {/* Overlay on hover */}
-        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-4">
+        <div className="absolute inset-0 flex items-center justify-center gap-4 bg-black/35 opacity-100 transition-opacity duration-150 sm:bg-black/50 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           <button
+            type="button"
             onClick={() => onPlay(track)}
-            className="rounded-full bg-violet-600 p-4 text-white transition-colors duration-200 hover:bg-violet-700"
+            aria-label={`${t.playPreview}: ${track.title}`}
+            className="rounded-full bg-violet-600 p-3 text-white transition-colors duration-150 hover:bg-violet-700 focus-visible:outline-none"
             title={t.playPreview}
           >
-            <Play size={24} fill="currentColor" />
+            <Play size={20} fill="currentColor" aria-hidden="true" />
           </button>
           {canDownloadDirectly ? (
             <button
               type="button"
               onClick={() => onDownload(track)}
-              className="rounded-full bg-violet-600 p-4 text-white transition-colors duration-200 hover:bg-violet-700"
+              aria-label={`${t.downloadTrack}: ${track.title}`}
+              className="rounded-full bg-violet-600 p-3 text-white transition-colors duration-150 hover:bg-violet-700 focus-visible:outline-none"
               title={t.downloadTrack}
             >
-              <Download size={24} />
+              <Download size={20} aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => onBuyTrack(track)}
               disabled={!track.whop_plan_id || inCart}
-              className="rounded-full bg-violet-600 p-4 text-white transition-colors duration-200 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-full bg-violet-600 p-3 text-white transition-colors duration-150 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none"
               title={!track.whop_plan_id ? t.unavailable : inCart ? t.inCart : t.addToCart}
-              aria-label={t.addToCart}
+              aria-label={`${!track.whop_plan_id ? t.unavailable : inCart ? t.inCart : t.addToCart}: ${track.title}`}
             >
-              <ShoppingCart size={24} />
+              <ShoppingCart size={20} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -127,7 +97,7 @@ const TrackCard = ({
       </div>
 
       {/* Track Info */}
-      <div className="bg-gradient-to-b from-transparent to-black/[0.08] p-4 sm:p-5">
+      <div className="bg-[#1d1e1c] p-4 sm:p-5">
         <h3 className="truncate text-lg font-bold text-white transition-colors group-hover:text-violet-200">
           {track.title}
         </h3>

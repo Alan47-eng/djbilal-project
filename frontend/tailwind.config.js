@@ -1,3 +1,17 @@
+const brandColors = {
+  50: '#fff7f3',
+  100: '#fde8df',
+  200: '#f7cabb',
+  300: '#e2a18e',
+  400: '#d17d65',
+  500: '#c8644b',
+  600: '#a95640',
+  700: '#884332',
+  800: '#66362c',
+  900: '#482b25',
+  950: '#281915',
+};
+
 module.exports = {
   content: [
     "./index.html",
@@ -6,32 +20,9 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        violet: {
-          50: '#fff3ed',
-          100: '#ffe2d5',
-          200: '#ffc1a8',
-          300: '#ff9b78',
-          400: '#fb7954',
-          500: '#ed5b38',
-          600: '#d94324',
-          700: '#b7351d',
-          800: '#922e1f',
-          900: '#782a20',
-          950: '#41130e',
-        },
-        purple: {
-          50: '#fff3ed',
-          100: '#ffe2d5',
-          200: '#ffc1a8',
-          300: '#ff9b78',
-          400: '#fb7954',
-          500: '#ed5b38',
-          600: '#d94324',
-          700: '#b7351d',
-          800: '#922e1f',
-          900: '#782a20',
-          950: '#41130e',
-        },
+        brand: brandColors,
+        violet: brandColors,
+        purple: brandColors,
       },
     },
   },

@@ -161,14 +161,14 @@ async def resend_verification_email(
     return {"status": "ok"}
 
 
-@router.post("/login", response_model=schemas.TokenResponse)
+@router.post("/login")
 @limiter.limit("5/minute")
 async def login(
     request: Request,
     credentials: schemas.LoginRequest,
     response: Response,
     session: AsyncSession = Depends(get_session),
-) -> schemas.TokenResponse:
+) -> dict[str, str]:
     user = await user_service.authenticate(session, credentials)
     token_ttl = (
         REMEMBER_ME_TOKEN_TTL
@@ -187,7 +187,7 @@ async def login(
         samesite="lax",
         max_age=int(token_ttl.total_seconds()),
     )
-    return schemas.TokenResponse(access_token=access_token, token_type="bearer")
+    return {"status": "ok"}
 
 
 @router.post("/logout")

@@ -79,10 +79,6 @@ class UserRoleUpdate(DTO):
     role: Literal["user", "admin"]
 
 
-class TokenResponse(DTO):
-    access_token: str
-    token_type: str
-
 class LoginRequest(DTO):
     email: EmailStr
     password: str

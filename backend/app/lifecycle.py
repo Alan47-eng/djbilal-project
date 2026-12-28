@@ -6,13 +6,20 @@ from . import auth
 from .database import async_session, test_connection
 from .models import Track, User
 
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "gbilal1717@gmail.com")
 IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
-if not ADMIN_PASSWORD:
-    if IS_PRODUCTION:
-        raise RuntimeError("ADMIN_PASSWORD must be set in the environment before starting the app")
-    ADMIN_PASSWORD = "DjBilal@2026"
+if IS_PRODUCTION and not ADMIN_EMAIL:
+    raise RuntimeError("ADMIN_EMAIL must be set in the environment before starting the app")
+if IS_PRODUCTION and not ADMIN_PASSWORD:
+    raise RuntimeError("ADMIN_PASSWORD must be set in the environment before starting the app")
+if IS_PRODUCTION and (
+    len(ADMIN_PASSWORD) < 12
+    or any(marker in ADMIN_PASSWORD.lower() for marker in ("change-me", "replace-with", "djbilal@2026", "testadmin"))
+):
+    raise RuntimeError("Production ADMIN_PASSWORD must be a unique value of at least 12 characters")
+if not ADMIN_EMAIL:
+    ADMIN_EMAIL = "admin@example.test"
 
 
 async def initialize_application() -> None:
@@ -60,6 +67,8 @@ async def seed_tracks() -> None:
 
 
 async def seed_admin_user() -> None:
+    if not ADMIN_PASSWORD:
+        return
     async with async_session() as session:
         result = await session.execute(select(User).where(User.email == ADMIN_EMAIL))
         admin_user = result.scalars().first()

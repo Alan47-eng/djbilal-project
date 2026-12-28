@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info, ShoppingCart, X, Trash2, Search } from 'lucide-react';
+import { LogOut, LogIn, UserPlus, Music, User, Menu, LayoutGrid, ShieldCheck, Gift, Library, Info, ShoppingCart, X, Trash2, Search, Disc3 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TrackProvider, useTracks } from './context/TrackContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
@@ -502,20 +502,19 @@ function AppContent() {
       <div className="promo-strip" role="status" aria-label={t.promoStrip}>
         <div className="promo-strip__track">
           <span>{t.promoStrip}</span>
-          <span aria-hidden="true">{t.promoStrip}</span>
         </div>
       </div>
       {/* Header */}
-      <header className="store-header sticky top-0 z-40 border-b border-violet-300/10 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <header className="store-header sticky top-0 z-40 border-b border-violet-300/10">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="rounded-lg border border-[#41464b] p-2 text-[#c5c7c8] hover:bg-[#303438] hover:text-white"
-              aria-label="Open menu"
+              className="shrink-0 rounded-lg border border-[#41464b] p-1.5 text-[#c5c7c8] hover:bg-[#303438] hover:text-white sm:p-2"
+              aria-label={lang === 'ar' ? 'فتح القائمة' : 'Open menu'}
             >
-              <Menu size={20} />
+              <Menu size={18} />
             </button>
             <button
               type="button"
@@ -526,30 +525,17 @@ function AppContent() {
                 setActiveTab('albums');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              aria-label={t.home}
-              className="rounded-xl bg-violet-600 p-2 ring-1 ring-white/10 transition-colors hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b]"
-            >
-              <Music size={28} className="text-white" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedAlbumId(null);
-                setTrackSearchQuery('');
-                setSelectedGenre('');
-                setActiveTab('albums');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="text-left"
+              className="text-start"
               aria-label={t.home}
             >
-              <h1 className="text-lg font-bold text-[#f3f0e9] sm:text-2xl">
-                DJ Bilal Music Store
+              <h1 className="whitespace-nowrap text-sm font-bold text-[#f3f0e9] sm:text-2xl">
+                <span className="sm:hidden">DJ Bilal</span>
+                <span className="hidden sm:inline">DJ Bilal Music Store</span>
               </h1>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
             <button
               type="button"
               onClick={() => {
@@ -560,7 +546,7 @@ function AppContent() {
                   searchInputRef.current?.focus({ preventScroll: true });
                 });
               }}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#181821]/80 p-2 text-sm font-semibold text-slate-200 hover:bg-[#303438] sm:px-3"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#24211e] p-1.5 text-sm font-semibold text-slate-200 hover:bg-[#302a25] sm:p-2 sm:px-3"
               aria-label={t.searchButton}
               title={t.searchButton}
             >
@@ -573,25 +559,29 @@ function AppContent() {
                 setCheckoutError('');
                 setCartOpen(true);
               }}
-              className="relative inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#181821]/80 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-[#303438]"
+              className="relative inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#24211e] px-1.5 py-1.5 text-sm font-semibold text-slate-200 hover:bg-[#302a25] sm:px-3 sm:py-2"
               aria-label={`${t.cart} (${cart.length})`}
             >
               <ShoppingCart size={18} />
               <span className="hidden sm:inline">{t.cart}</span>
               {cart.length > 0 && <span className="rounded-full bg-violet-600 px-2 py-0.5 text-xs text-white">{cart.length}</span>}
             </button>
-            <div className="flex items-center rounded-lg border border-white/10 bg-[#181821]/80 p-1 text-xs shadow-inner">
+            <div className="flex items-center rounded-lg border border-white/10 bg-[#24211e] p-1 text-xs shadow-inner">
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`rounded px-2 py-1 font-semibold ${lang === 'en' ? 'bg-violet-600 text-white' : 'text-slate-300'}`}
+                aria-label={lang === 'ar' ? 'الإنجليزية' : 'English'}
+                aria-pressed={lang === 'en'}
+                className={`rounded px-1 py-1 font-semibold sm:px-2 ${lang === 'en' ? 'bg-violet-600 text-white' : 'text-slate-300'}`}
               >
                 EN
               </button>
               <button
                 type="button"
                 onClick={() => setLang('ar')}
-                className={`rounded px-2 py-1 font-semibold ${lang === 'ar' ? 'bg-violet-600 text-white' : 'text-slate-300'}`}
+                aria-label={lang === 'ar' ? 'العربية' : 'Arabic'}
+                aria-pressed={lang === 'ar'}
+                className={`rounded px-1 py-1 font-semibold sm:px-2 ${lang === 'ar' ? 'bg-violet-600 text-white' : 'text-slate-300'}`}
               >
                 AR
               </button>
@@ -608,8 +598,10 @@ function AppContent() {
                   )}
                 </div>
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-3 sm:px-4 py-2 rounded-lg transition-colors duration-200 font-semibold text-sm sm:text-base"
+                  aria-label={t.logout}
+                  className="flex items-center gap-2 rounded-lg bg-red-600 px-1.5 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-red-700 sm:px-4 sm:py-2 sm:text-base"
                 >
                   <LogOut size={18} />
                   <span className="hidden sm:inline">{t.logout}</span>
@@ -618,15 +610,19 @@ function AppContent() {
             ) : (
               <>
                 <button
+                  type="button"
                   onClick={() => setAuthModal({ isOpen: true, mode: 'login' })}
-                  className="flex items-center gap-2 rounded-lg bg-[#383c40] px-3 py-2 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#484d52] sm:px-4 sm:text-base"
+                  aria-label={t.signIn}
+                  className="flex items-center gap-1 rounded-lg bg-[#383c40] px-1.5 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#484d52] sm:gap-2 sm:px-4 sm:py-2 sm:text-base"
                 >
                   <LogIn size={18} />
                   <span className="hidden sm:inline">{t.signIn}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setAuthModal({ isOpen: true, mode: 'register' })}
-                   className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-semibold text-white transition-colors duration-200 hover:bg-violet-700 sm:px-4 sm:text-base"
+                  aria-label={t.signUp}
+                  className="flex items-center gap-1 rounded-lg bg-violet-600 px-1.5 py-1.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-violet-700 sm:gap-2 sm:px-4 sm:py-2 sm:text-base"
                 >
                   <UserPlus size={18} />
                   <span className="hidden sm:inline">{t.signUp}</span>
@@ -739,7 +735,7 @@ function AppContent() {
         </div>
 
         {/* Tab Navigation */}
-        <nav className="mb-8 flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#222321] p-1.5">
+        <nav aria-label={lang === 'ar' ? 'التنقل الرئيسي' : 'Main navigation'} className="mb-8 flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-white/[0.07] bg-[#222321] p-1.5">
           {[
              { id: 'albums', label: t.albums, icon: <Library size={15} /> },
              { id: 'free', label: t.free, icon: <Gift size={15} /> },
@@ -748,13 +744,14 @@ function AppContent() {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={activeTab === tab.id}
               onClick={() => {
                 setActiveTab(tab.id);
               }}
               className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 sm:px-4 py-2 text-sm font-semibold transition-all duration-200 ${
                 activeTab === tab.id
                   ? 'bg-violet-600 text-white ring-1 ring-white/10'
-                  : 'text-[#b9b8c5] hover:bg-white/[0.06] hover:text-white'
+                  : 'text-[#c5c0b9] hover:bg-white/[0.06] hover:text-white'
               }`}
             >
               {tab.icon}
@@ -873,6 +870,8 @@ function AppContent() {
                             src={resolveAssetUrl(album.cover_image_url)}
                             alt={`${album.title} cover`}
                             className="h-24 w-24 rounded-xl object-cover"
+                            loading="lazy"
+                            decoding="async"
                           />
                         )}
                         <div>
@@ -954,25 +953,23 @@ function AppContent() {
                               key={album.id}
                               type="button"
                               onClick={() => setSelectedAlbumId(album.id)}
-                              className="album-card group w-full overflow-hidden rounded-2xl border border-white/[0.08] text-left transition-colors duration-200 hover:border-violet-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                              className="album-card group w-full overflow-hidden rounded-2xl border border-white/[0.08] text-start transition-colors duration-200 hover:border-violet-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
                             >
                               <div className="relative aspect-square overflow-hidden">
                                 {album.cover_image_url ? (
                                   <img
                                     src={resolveAssetUrl(album.cover_image_url)}
                                     alt={`${album.title} cover`}
-                                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                                    className="h-full w-full object-cover"
                                     loading="lazy"
+                                    decoding="async"
                                   />
                                 ) : (
                                   <div className="album-cover-placeholder flex h-full w-full items-center justify-center">
-                                    <div className="flex h-24 w-24 items-center justify-center rounded-full border border-white/20 bg-white/[0.08] shadow-2xl backdrop-blur-sm transition-transform duration-500 group-hover:scale-110">
-                                      <Music size={42} className="text-white/90 drop-shadow-lg" />
-                                    </div>
+                                    <Disc3 size={58} strokeWidth={1.2} className="text-[#c87962]" aria-hidden="true" />
                                   </div>
                                 )}
-                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#171815]/75 via-transparent to-white/[0.04]" />
-                                <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/35 px-3 py-1 text-xs font-semibold text-white/90 shadow-lg backdrop-blur-md">
+                                <div className={`absolute bottom-3 ${isRTL ? 'right-3' : 'left-3'} inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#171614]/90 px-3 py-1 text-xs font-semibold text-white/90`}>
                                   <Music size={12} className="text-violet-200" />
                                   {albumTrackCount} {t.albumTracks}
                                 </div>
@@ -1231,7 +1228,7 @@ function AppContent() {
 
       {/* Player */}
       {currentTrack && (
-        <div className="fixed bottom-0 left-0 right-0 border-t border-white/[0.08] bg-[#222321]/95 shadow-[0_-12px_32px_rgba(8,9,8,0.28)] backdrop-blur-xl">
+        <div className="fixed bottom-0 left-0 right-0 border-t border-white/[0.08] bg-[#222321] shadow-[0_-12px_32px_rgba(8,9,8,0.28)]">
           <AudioPlayer track={currentTrack} isPlaying={isPlaying} onPlayPause={setIsPlaying} />
         </div>
       )}
