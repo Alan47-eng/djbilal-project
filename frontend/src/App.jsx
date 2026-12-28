@@ -406,7 +406,6 @@ function AppContent() {
     setDownloadError(null);
     setCart((current) => current.some((item) => item.id === track.id) ? current : [...current, track]);
   };
-
   const beginCheckout = async () => {
     if (!user && !guestEmail.trim()) {
       setCheckoutError(t.guestEmailRequired);

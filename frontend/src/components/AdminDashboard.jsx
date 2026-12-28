@@ -10,6 +10,7 @@ import {
   X,
   Plus,
   RefreshCw,
+  Search,
 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -70,6 +71,60 @@ const readAudioDuration = (file) => new Promise((resolve, reject) => {
   audio.src = objectUrl;
 });
 
+const AdminFullAudioPlayer = ({ source, title, lang }) => {
+  const audioRef = useRef(null);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  const formatTime = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = Math.floor(seconds % 60);
+    return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
+  };
+
+  return (
+    <div className="w-full max-w-xl">
+      <audio
+        ref={audioRef}
+        controls
+        preload="metadata"
+        src={source}
+        onLoadedMetadata={(event) => {
+          const nextDuration = event.currentTarget.duration;
+          setDuration(Number.isFinite(nextDuration) ? nextDuration : 0);
+        }}
+        onDurationChange={(event) => {
+          const nextDuration = event.currentTarget.duration;
+          setDuration(Number.isFinite(nextDuration) ? nextDuration : 0);
+        }}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        className="w-full"
+      />
+      <div className="mt-2 flex items-center gap-3">
+        <span className="min-w-11 text-xs tabular-nums text-slate-300">{formatTime(currentTime)}</span>
+        <input
+          type="range"
+          min="0"
+          max={duration || 0}
+          step="0.1"
+          value={Math.min(currentTime, duration || 0)}
+          disabled={!duration}
+          aria-label={lang === 'ar' ? `تقديم أو إرجاع ${title}` : `Seek ${title}`}
+          onChange={(event) => {
+            if (audioRef.current) {
+              audioRef.current.currentTime = Number(event.target.value);
+              setCurrentTime(audioRef.current.currentTime);
+            }
+          }}
+          className="h-1 min-w-0 flex-1 cursor-pointer accent-[#ed5b38] disabled:cursor-not-allowed"
+        />
+        <span className="min-w-11 text-right text-xs tabular-nums text-slate-300">{formatTime(duration)}</span>
+      </div>
+    </div>
+  );
+};
+
 const fieldClass =
   'w-full rounded-lg border border-[#41464b] bg-[#191c1f] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none';
 const buttonClass =
@@ -92,6 +147,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     selectAlbum: 'اختر ألبومًا', single: 'منفرد', price: 'السعر', freeCheckbox: 'مجاني',
     trackFile: 'ملف المقطع الكامل',
     previewFile: 'ملف المعاينة', addTrack: 'إضافة مقطع', adding: 'جارٍ الإضافة...', track: 'المقطع',
+    closeAddTrack: 'إغلاق النموذج', searchTracks: 'بحث في أغنياتي...',
+    noTrackMatches: 'لا توجد مقاطع تطابق البحث.',
     listenFullTrack: 'استمع للأغنية كاملة', listenError: 'تعذر تشغيل الملف الكامل.',
     replaceFiles: 'تغيير ملفات الأغنية',
     replacementTrackFile: 'استبدال الملف الكامل', replacementPreviewFile: 'استبدال المعاينة',
@@ -139,6 +196,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     single: 'Single', price: 'Price', freeCheckbox: 'Free',
     trackFile: 'Full track file',
     previewFile: 'Preview file', addTrack: 'Add track', adding: 'Adding...', track: 'Track',
+    closeAddTrack: 'Close form', searchTracks: 'Search my uploaded tracks...',
+    noTrackMatches: 'No uploaded tracks match your search.',
     listenFullTrack: 'Listen to full track', listenError: 'Could not play the full track.',
     replaceFiles: 'Replace audio files',
     replacementTrackFile: 'Replace full track', replacementPreviewFile: 'Replace preview',
@@ -180,6 +239,8 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
   const [albumDrafts, setAlbumDrafts] = useState({});
   const [trackDrafts, setTrackDrafts] = useState({});
   const [trackForm, setTrackForm] = useState(initialTrackForm);
+  const [trackFormOpen, setTrackFormOpen] = useState(false);
+  const [trackSearchQuery, setTrackSearchQuery] = useState('');
   const [replacementFiles, setReplacementFiles] = useState({});
   const [adminAudio, setAdminAudio] = useState(null);
   const [loadingAudioId, setLoadingAudioId] = useState(null);
@@ -546,6 +607,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setTrackForm(initialTrackForm);
+      setTrackFormOpen(false);
       await fetchTracks();
       setNotice(t.trackAdded);
     } catch (requestError) {
@@ -561,6 +623,12 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     { id: 'tracks', label: t.tracks, icon: Music },
     { id: 'settings', label: t.settings, icon: Settings },
   ];
+  const normalizedTrackSearch = trackSearchQuery.trim().toLowerCase();
+  const filteredTracks = tracks.filter((track) => (
+    !normalizedTrackSearch
+    || track.title.toLowerCase().includes(normalizedTrackSearch)
+    || track.artist.toLowerCase().includes(normalizedTrackSearch)
+  ));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-5" onClick={onClose}>
@@ -693,7 +761,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                 <td className="px-4 py-3"><input type="url" aria-label={t.coverUrl} className={`${fieldClass} mb-2`} value={draft.cover_image_url || ''} onChange={(event) => setAlbumDrafts((current) => ({ ...current, [album.id]: { ...draft, cover_image_url: event.target.value } }))} /><input type="file" accept="image/png,image/jpeg,image/webp" aria-label={t.coverFile} className="block w-full text-xs" onChange={(event) => setAlbumDrafts((current) => ({ ...current, [album.id]: { ...draft, cover_file: event.target.files?.[0] || null } }))} /></td>
                                 <td className="px-4 py-3"><input type="date" className={fieldClass} value={draft.release_date || ''} onChange={(event) => setAlbumDrafts((current) => ({ ...current, [album.id]: { ...draft, release_date: event.target.value } }))} /></td>
                                 <td className="px-4 py-3"><div className="flex justify-end gap-2">
-                                  <button type="button" onClick={() => { setTrackForm({ ...initialTrackForm, album_id: String(album.id) }); setTab('tracks'); setError(''); setNotice(''); }} className={`${buttonClass} bg-violet-600 text-white hover:bg-violet-700`}><Plus size={15} />{t.addTrackToAlbum}</button>
+                                  <button type="button" onClick={() => { setTrackForm({ ...initialTrackForm, album_id: String(album.id) }); setTrackFormOpen(true); setTab('tracks'); setError(''); setNotice(''); }} className={`${buttonClass} bg-violet-600 text-white hover:bg-violet-700`}><Plus size={15} />{t.addTrackToAlbum}</button>
                                   <button type="button" disabled={savingKey === `album-${album.id}`} onClick={() => saveAlbum(album.id)} className={`${buttonClass} bg-slate-800 text-white hover:bg-slate-700`}>{t.save}</button>
                                   <button type="button" disabled={savingKey === `album-${album.id}`} onClick={() => deleteAlbum(album)} aria-label={`${t.albums}: ${album.title}`} className={`${buttonClass} bg-red-950 text-red-300 hover:bg-red-900`}><Trash2 size={16} /></button>
                                 </div></td>
@@ -715,24 +783,63 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                           <p className="text-xs font-semibold uppercase tracking-wide text-[#e2a18e]">{t.listenFullTrack}</p>
                           <p className="mt-1 truncate font-semibold text-white">{adminAudio.title}</p>
                         </div>
-                        <audio key={adminAudio.source} controls autoPlay src={adminAudio.source} className="w-full max-w-xl" />
+                        <AdminFullAudioPlayer
+                          key={adminAudio.source}
+                          source={adminAudio.source}
+                          title={adminAudio.title}
+                          lang={lang}
+                        />
                       </section>
                     )}
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#41464b] bg-[#202427] px-4 py-3">
-                      <p className="text-sm text-slate-300">
-                        {t.missingDurationCount(tracks.filter((track) => !track.duration).length)}
-                      </p>
+                    <section className="grid gap-4 rounded-xl border border-[#41464b] bg-[#202427] p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                      <label className="block text-xs font-semibold text-slate-400">
+                        {t.searchTracks}
+                        <span className="relative mt-2 block">
+                          <Search
+                            size={17}
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-500 ${isRTL ? 'right-3' : 'left-3'}`}
+                          />
+                          <input
+                            type="search"
+                            value={trackSearchQuery}
+                            onChange={(event) => setTrackSearchQuery(event.target.value)}
+                            placeholder={t.searchTracks}
+                            aria-label={t.searchTracks}
+                            className={`${fieldClass} py-2.5 ${isRTL ? 'pr-10 text-right' : 'pl-10'}`}
+                          />
+                        </span>
+                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
+                        <p className="text-sm text-slate-300">
+                          {t.missingDurationCount(tracks.filter((track) => !track.duration).length)}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={savingKey === 'track-durations' || !tracks.some((track) => !track.duration)}
+                          onClick={() => void fillMissingTrackDurations()}
+                          className={`${buttonClass} border border-[#c8644b]/40 bg-[#c8644b]/10 text-[#e2a18e] hover:bg-[#c8644b]/20`}
+                        >
+                          <RefreshCw size={15} className={savingKey === 'track-durations' ? 'animate-spin' : ''} />
+                          {t.fillMissingDurations}
+                        </button>
+                      </div>
+                    </section>
+                    <section className="overflow-hidden rounded-xl border border-[#41423c] bg-[#252622]">
                       <button
                         type="button"
-                        disabled={savingKey === 'track-durations' || !tracks.some((track) => !track.duration)}
-                        onClick={() => void fillMissingTrackDurations()}
-                        className={`${buttonClass} border border-[#c8644b]/40 bg-[#c8644b]/10 text-[#e2a18e] hover:bg-[#c8644b]/20`}
+                        aria-expanded={trackFormOpen}
+                        onClick={() => setTrackFormOpen((open) => !open)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-4 text-start font-semibold text-white hover:bg-white/[0.03]"
                       >
-                        <RefreshCw size={15} className={savingKey === 'track-durations' ? 'animate-spin' : ''} />
-                        {t.fillMissingDurations}
+                        <span className="inline-flex items-center gap-2">
+                          <Plus size={17} className="text-[#e2a18e]" />
+                          {trackFormOpen ? t.closeAddTrack : t.addTrack}
+                        </span>
+                        <span className="text-xs font-normal text-slate-400">{tracks.length} {t.tracks.toLowerCase()}</span>
                       </button>
-                    </div>
-                    <form onSubmit={submitTrack} className="grid gap-3 rounded-xl border border-[#41423c] bg-[#252622] p-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {trackFormOpen && (
+                    <form onSubmit={submitTrack} className="grid gap-4 border-t border-[#41423c] p-4 sm:grid-cols-2 lg:grid-cols-3">
                       <label className="text-xs font-semibold text-slate-400">{t.trackName}<input className={`${fieldClass} mt-2`} required value={trackForm.title} onChange={(event) => setTrackForm({ ...trackForm, title: event.target.value })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.artist}<input className={`${fieldClass} mt-2`} required value={trackForm.artist} onChange={(event) => setTrackForm({ ...trackForm, artist: event.target.value })} /></label>
                       <label className="text-xs font-semibold text-slate-400">{t.selectAlbum}
@@ -784,13 +891,15 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                       </fieldset>
                       <div className="sm:col-span-2 lg:col-span-3"><button disabled={savingKey === 'new-track'} className={`${buttonClass} bg-violet-600 px-5 text-white hover:bg-violet-700`}>{savingKey === 'new-track' ? t.adding : t.addTrack}</button></div>
                     </form>
+                      )}
+                    </section>
 
                     <div className="overflow-hidden rounded-xl border border-slate-800">
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[850px] text-left text-sm">
                           <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-4 py-4">{t.track}</th><th className="px-4 py-4">{t.albums}</th><th className="px-4 py-4">{t.price}</th><th className="px-4 py-4">{t.whopPlanId}</th><th className="px-4 py-4 text-end">{t.operations}</th></tr></thead>
                           <tbody className="divide-y divide-slate-800">
-                            {tracks.map((track) => {
+                            {filteredTracks.map((track) => {
                               const draft = trackDrafts[track.id] || {
                                 title: track.title,
                                 album_id: String(track.album_id || ''),
@@ -929,7 +1038,13 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
                                 </div></td>
                               </tr>;
                             })}
-                            {!tracks.length && <tr><td colSpan="5" className="px-4 py-10 text-center text-slate-400">{t.noTracks}</td></tr>}
+                            {!filteredTracks.length && (
+                              <tr>
+                                <td colSpan="5" className="px-4 py-10 text-center text-slate-400">
+                                  {tracks.length ? t.noTrackMatches : t.noTracks}
+                                </td>
+                              </tr>
+                            )}
                           </tbody>
                         </table>
                       </div>
