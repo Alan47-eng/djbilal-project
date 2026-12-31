@@ -141,10 +141,13 @@ function AppContent() {
     freeDesc: lang === 'ar' ? 'تصفح المقاطع والملفات المجانية.' : 'Browse free tracks and downloads.',
     albums: lang === 'ar' ? 'الألبومات' : 'Albums',
     albumsDesc: lang === 'ar' ? 'تصفح الألبومات واستمع إلى المقاطع داخل كل ألبوم.' : 'Browse albums and discover the tracks inside each release.',
-    recentlyAdded: lang === 'ar' ? 'الإضافات الجديدة' : 'Recently Added',
-    recentTracksCount: (count) => lang === 'ar' ? `أحدث ${count} مقطعًا` : `${count} latest tracks`,
-    recentlyAddedNote: lang === 'ar' ? 'أحدث المقاطع التي أُضيفت إلى المتجر' : 'The latest tracks added to the store',
-    viewRecentlyAdded: lang === 'ar' ? 'عرض المقاطع' : 'Browse tracks',
+    recentlyAdded: lang === 'ar' ? 'وصل حديثًا' : 'New Arrivals',
+    recentlyAddedNote: lang === 'ar'
+      ? 'أحدث المقاطع في المتجر، وتُحدَّث تلقائيًا.'
+      : 'The latest tracks in the store, updated automatically.',
+    viewRecentlyAdded: (count) => lang === 'ar'
+      ? `عرض جميع المقاطع (${count})`
+      : `View all ${count} tracks`,
     albumTracks: lang === 'ar' ? 'مقاطع الألبوم' : 'Album tracks',
     backToAlbums: lang === 'ar' ? 'العودة إلى الألبومات' : 'Back to albums',
     noAlbums: lang === 'ar' ? 'لا توجد ألبومات بعد.' : 'No albums available yet.',
@@ -867,47 +870,61 @@ function AppContent() {
             {activeTab === 'albums' && (
               <section className="pb-32">
                 {!selectedAlbumId && !hasTrackFilters && recentTracks.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAlbumId(RECENTLY_ADDED_COLLECTION_ID)}
-                    className="group mb-6 flex w-full flex-col items-start gap-4 rounded-2xl border border-[#c8644b]/30 bg-[#1c1e1c] p-4 text-start transition-colors hover:border-[#c8644b]/60 hover:bg-[#202321] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b] sm:flex-row sm:items-center sm:gap-6 sm:p-5"
+                  <section
+                    className="mb-8 overflow-hidden rounded-2xl border border-[#41423c] bg-[#1c1e1c]"
                     dir={isRTL ? 'rtl' : 'ltr'}
                   >
-                    <span className="flex shrink-0 items-center -space-x-3" dir="ltr" aria-hidden="true">
-                      {recentTracks.slice(0, 3).map((track) => (
-                        <span
+                    <div className="flex flex-col gap-4 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                      <div>
+                        <h2 className="text-xl font-bold text-[#f3f0e9] sm:text-2xl">
+                          {t.recentlyAdded}
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-400">
+                          {t.recentlyAddedNote}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAlbumId(RECENTLY_ADDED_COLLECTION_ID)}
+                        className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[#c8644b]/40 bg-[#c8644b]/10 px-4 py-2.5 text-sm font-semibold text-[#e2a18e] transition-colors hover:bg-[#c8644b]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b]"
+                      >
+                        {t.viewRecentlyAdded(recentTracks.length)}
+                      </button>
+                    </div>
+                    <div className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3">
+                      {recentTracks.slice(0, 3).map((track, index) => (
+                        <div
                           key={track.id}
-                          className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border-2 border-[#1c1e1c] bg-[#292c28] text-[#c87962] shadow-md"
+                          className="flex min-w-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-[#171916] p-3"
                         >
-                          {track.cover_image_url ? (
-                            <img
-                              src={resolveAssetUrl(track.cover_image_url)}
-                              alt=""
-                              className="h-full w-full object-cover"
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          ) : (
-                            <Disc3 size={25} strokeWidth={1.5} />
-                          )}
-                        </span>
+                          <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#292c28] text-[#c87962]">
+                            {track.cover_image_url ? (
+                              <img
+                                src={resolveAssetUrl(track.cover_image_url)}
+                                alt=""
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                                decoding="async"
+                              />
+                            ) : (
+                              <Music size={20} strokeWidth={1.5} aria-hidden="true" />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-[#f3f0e9]">
+                              <bdi dir="auto">{track.title}</bdi>
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs text-slate-400">
+                              <bdi dir="auto">{track.artist}</bdi>
+                            </span>
+                          </span>
+                          <span className="text-xs tabular-nums text-slate-500">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                        </div>
                       ))}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#d2927f]">
-                        {t.recentlyAdded}
-                      </span>
-                      <span className="mt-1 block text-lg font-bold text-[#f3f0e9] sm:text-xl">
-                        {t.recentTracksCount(recentTracks.length)}
-                      </span>
-                      <span className="mt-1 block text-sm text-slate-400">
-                        {t.recentlyAddedNote}
-                      </span>
-                    </span>
-                    <span className="shrink-0 rounded-xl border border-[#c8644b]/40 bg-[#c8644b]/10 px-4 py-2.5 text-sm font-semibold text-[#e2a18e] transition-colors group-hover:bg-[#c8644b]/20">
-                      {t.viewRecentlyAdded}
-                    </span>
-                  </button>
+                    </div>
+                  </section>
                 )}
                 {selectedAlbumId ? (() => {
                   const isRecentlyAddedCollection = selectedAlbumId === RECENTLY_ADDED_COLLECTION_ID;
