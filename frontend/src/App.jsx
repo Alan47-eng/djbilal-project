@@ -19,6 +19,8 @@ import WhopCheckout from './components/WhopCheckout';
 
 const CART_STORAGE_KEY = 'djbilal_cart';
 const APP_HISTORY_STATE_KEY = 'djbilalNavigation';
+const RECENTLY_ADDED_COLLECTION_ID = 'recently-added';
+const RECENT_TRACK_LIMIT = 6;
 
 const getSavedNavigation = () => {
   if (typeof window === 'undefined') return null;
@@ -139,6 +141,8 @@ function AppContent() {
     freeDesc: lang === 'ar' ? 'تصفح المقاطع والملفات المجانية.' : 'Browse free tracks and downloads.',
     albums: lang === 'ar' ? 'الألبومات' : 'Albums',
     albumsDesc: lang === 'ar' ? 'تصفح الألبومات واستمع إلى المقاطع داخل كل ألبوم.' : 'Browse albums and discover the tracks inside each release.',
+    recentlyAdded: lang === 'ar' ? 'الإضافات الجديدة' : 'Recently Added',
+    recentlyAddedNote: lang === 'ar' ? 'تُحدَّث تلقائيًا' : 'Updated automatically',
     albumTracks: lang === 'ar' ? 'مقاطع الألبوم' : 'Album tracks',
     backToAlbums: lang === 'ar' ? 'العودة إلى الألبومات' : 'Back to albums',
     noAlbums: lang === 'ar' ? 'لا توجد ألبومات بعد.' : 'No albums available yet.',
@@ -226,6 +230,12 @@ function AppContent() {
       .toLocaleLowerCase();
     return searchableText.includes(normalizedTrackSearch);
   });
+  const recentTracks = [...tracks]
+    .sort((left, right) => (
+      Date.parse(right.created_at) - Date.parse(left.created_at)
+      || right.id - left.id
+    ))
+    .slice(0, RECENT_TRACK_LIMIT);
   const hasTrackFilters = Boolean(normalizedTrackSearch || selectedGenre);
   const genreCounts = tracks.reduce((counts, track) => {
     (Array.isArray(track.genres) ? track.genres : []).forEach((genre) => {
@@ -855,8 +865,16 @@ function AppContent() {
             {activeTab === 'albums' && (
               <section className="pb-32">
                 {selectedAlbumId ? (() => {
-                  const album = albums.find((item) => item.id === selectedAlbumId);
-                  const albumTracks = tracks.filter((track) => track.album_id === selectedAlbumId);
+                  const isRecentlyAddedCollection = selectedAlbumId === RECENTLY_ADDED_COLLECTION_ID;
+                  const album = isRecentlyAddedCollection
+                    ? {
+                      title: t.recentlyAdded,
+                      cover_image_url: recentTracks[0]?.cover_image_url,
+                    }
+                    : albums.find((item) => item.id === selectedAlbumId);
+                  const albumTracks = isRecentlyAddedCollection
+                    ? recentTracks
+                    : tracks.filter((track) => track.album_id === selectedAlbumId);
                   return (
                     <>
                       <button
@@ -946,8 +964,39 @@ function AppContent() {
                       <div className="rounded-lg border border-red-500 bg-red-600/20 p-4 text-red-200">
                         {albumsError}
                       </div>
-                    ) : albums.length ? (
+                    ) : albums.length || recentTracks.length ? (
                       <div className="album-grid grid justify-items-center gap-5 pb-32 xl:gap-6">
+                        {recentTracks.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedAlbumId(RECENTLY_ADDED_COLLECTION_ID)}
+                            className="album-card group w-full overflow-hidden rounded-2xl border border-white/[0.08] text-start transition-colors duration-200 hover:border-violet-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                          >
+                            <div className="relative aspect-square overflow-hidden">
+                              {recentTracks[0].cover_image_url ? (
+                                <img
+                                  src={resolveAssetUrl(recentTracks[0].cover_image_url)}
+                                  alt={`${t.recentlyAdded} cover`}
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              ) : (
+                                <div className="album-cover-placeholder flex h-full w-full items-center justify-center">
+                                  <Disc3 size={58} strokeWidth={1.2} className="text-[#c87962]" aria-hidden="true" />
+                                </div>
+                              )}
+                              <div className={`absolute bottom-3 ${isRTL ? 'right-3' : 'left-3'} inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#171614]/90 px-3 py-1 text-xs font-semibold text-white/90`}>
+                                <Music size={12} className="text-violet-200" />
+                                {recentTracks.length} {t.tracksFound}
+                              </div>
+                            </div>
+                            <div className="p-4 sm:p-5">
+                              <h3 className="truncate text-lg font-bold text-white transition-colors group-hover:text-violet-200">{t.recentlyAdded}</h3>
+                              <p className="mt-1.5 text-sm text-slate-400">{t.recentlyAddedNote}</p>
+                            </div>
+                          </button>
+                        )}
                         {albums.map((album) => {
                           const albumTrackCount = tracks.filter((track) => track.album_id === album.id).length;
                           return (
