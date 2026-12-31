@@ -35,7 +35,8 @@ const AlbumTrackList = ({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#191d20] shadow-[0_16px_40px_rgba(0,0,0,0.2)]">
-      <div className="overflow-x-auto">
+      <div className="hidden md:block">
+        <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] table-fixed border-collapse text-start" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
           <colgroup>
             <col className="w-[36%]" />
@@ -163,6 +164,80 @@ const AlbumTrackList = ({
             })}
           </tbody>
         </table>
+        </div>
+      </div>
+
+      <div className="divide-y divide-white/[0.07] md:hidden">
+        {tracks.map((track) => {
+          const free = track.is_free === true;
+          const canPurchase = Boolean(track.whop_plan_id);
+          const addedToCart = inCart(track.id);
+          const genres = Array.isArray(track.genres) ? track.genres : [];
+
+          return (
+            <article key={track.id} className="flex items-center gap-3 p-3.5">
+              {track.cover_image_url ? (
+                <img
+                  src={resolveAssetUrl(track.cover_image_url)}
+                  alt=""
+                  className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
+                  loading="lazy"
+                />
+              ) : (
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#24282a] text-[#c87962]">
+                  <Disc3 size={22} strokeWidth={1.6} />
+                </span>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => onPlay(track)}
+                  className="block max-w-full text-start focus-visible:outline-none"
+                  aria-label={`${t.play}: ${track.title}`}
+                >
+                  <p className="truncate text-sm font-semibold text-[#f3f0e9]">
+                    <bdi dir="auto">{track.title}</bdi>
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">
+                    <bdi dir="auto">{track.artist}</bdi>
+                  </p>
+                </button>
+                {genres.length > 0 && (
+                  <p className="mt-1 truncate text-[11px] text-[#d2927f]">{genres.slice(0, 2).join(' · ')}</p>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={`text-xs font-bold ${free ? 'text-emerald-300' : 'text-[#f3f0e9]'}`}>
+                  {free ? t.free : `$${Number(track.price).toFixed(2)}`}
+                </span>
+                {free ? (
+                  <button
+                    type="button"
+                    onClick={() => onDownload(track)}
+                    aria-label={`${t.download}: ${track.title}`}
+                    title={t.download}
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-600 text-white transition-colors hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8644b]"
+                  >
+                    <Download size={18} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onBuyTrack(track)}
+                    disabled={!canPurchase || addedToCart}
+                    aria-label={!canPurchase ? t.unavailable : addedToCart ? t.inCart : t.addToCart}
+                    title={!canPurchase ? t.unavailable : addedToCart ? t.inCart : t.addToCart}
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#c8644b] text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#efb5a3]"
+                  >
+                    <ShoppingCart size={18} />
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </div>
     </div>
   );

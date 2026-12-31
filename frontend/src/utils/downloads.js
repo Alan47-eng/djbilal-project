@@ -42,11 +42,22 @@ export async function downloadTrackFile(track) {
   }
 
   const blobUrl = window.URL.createObjectURL(fileResponse.data);
-  const link = document.createElement('a');
-  link.href = blobUrl;
-  link.download = buildDownloadName(track.title, track.artist, downloadUrl);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.URL.revokeObjectURL(blobUrl);
+  const fileName = buildDownloadName(track.title, track.artist, downloadUrl);
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent);
+
+  if (isMobile) {
+    const opened = window.open(blobUrl, '_blank');
+    if (!opened) {
+      window.location.assign(blobUrl);
+    }
+  } else {
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
 }
