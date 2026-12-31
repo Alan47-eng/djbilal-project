@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from .. import auth, emailer, schemas
 from ..database import get_session
@@ -193,7 +194,8 @@ async def _send_guest_order_email_if_needed(
                 .order_by(OrderItem.id)
             )
         )
-        emailer.send_guest_download_email(
+        await run_in_threadpool(
+            emailer.send_guest_download_email,
             order.guest_email,
             order.platform_order_id,
             _guest_access_token(order_id),

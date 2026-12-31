@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from . import auth, schemas
+from .image_processing import upload_optimized_image
 from .interfaces import BaseStorageService
 from .models import Album, OrderItem, Purchase, User, Track
 from .repositories import TrackRepository, UserRepository
@@ -555,7 +556,7 @@ class TrackService:
 
         track_filename = build_storage_name(track_filename)
         preview_filename = build_storage_name(preview_filename)
-        cover_filename = build_storage_name(cover_filename) if cover_bytes is not None and cover_filename else None
+        cover_filename = cover_filename if cover_bytes is not None and cover_filename else None
 
         uploaded_objects: list[str] = []
         try:
@@ -569,10 +570,13 @@ class TrackService:
             uploaded_objects.append(f"previews/{preview_filename}")
             cover_r2_url = None
             if cover_bytes is not None and cover_filename is not None:
-                cover_r2_url = await self.storage_service.upload_file(
-                    io.BytesIO(cover_bytes), "covers", cover_filename
+                cover_r2_url, cover_objects = await upload_optimized_image(
+                    self.storage_service,
+                    cover_bytes,
+                    "covers",
+                    cover_filename,
                 )
-                uploaded_objects.append(f"covers/{cover_filename}")
+                uploaded_objects.extend(cover_objects)
 
             track_full_url = (
                 track_r2_key

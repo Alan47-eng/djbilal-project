@@ -17,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTracks } from '../context/TrackContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getApiErrorMessage } from '../utils/errors';
+import useDebouncedValue from '../hooks/useDebouncedValue';
 
 const trackGenres = [
   'Arabic House',
@@ -241,6 +242,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
   const [trackForm, setTrackForm] = useState(initialTrackForm);
   const [trackFormOpen, setTrackFormOpen] = useState(false);
   const [trackSearchQuery, setTrackSearchQuery] = useState('');
+  const debouncedTrackSearchQuery = useDebouncedValue(trackSearchQuery);
   const [replacementFiles, setReplacementFiles] = useState({});
   const [adminAudio, setAdminAudio] = useState(null);
   const [loadingAudioId, setLoadingAudioId] = useState(null);
@@ -623,7 +625,7 @@ const AdminDashboard = ({ onClose, onNavigate, onLogout }) => {
     { id: 'tracks', label: t.tracks, icon: Music },
     { id: 'settings', label: t.settings, icon: Settings },
   ];
-  const normalizedTrackSearch = trackSearchQuery.trim().toLowerCase();
+  const normalizedTrackSearch = debouncedTrackSearchQuery.trim().toLowerCase();
   const filteredTracks = tracks.filter((track) => (
     !normalizedTrackSearch
     || track.title.toLowerCase().includes(normalizedTrackSearch)

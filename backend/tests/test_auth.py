@@ -1,7 +1,9 @@
 import pytest
+from io import BytesIO
 from uuid import uuid4
 from types import SimpleNamespace
 from httpx import AsyncClient, ASGITransport
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -14,6 +16,12 @@ from app.models import Album, PendingRegistration, Purchase, User, Track
 from app import auth, schemas
 from app.rate_limit import limiter
 from app.utils import COVER_UPLOAD_DIR, PREVIEW_UPLOAD_DIR, TRACK_UPLOAD_DIR
+
+
+def _image_bytes(image_format: str) -> bytes:
+    image = BytesIO()
+    Image.new("RGB", (32, 32), color=(170, 80, 60)).save(image, format=image_format)
+    return image.getvalue()
 
 
 # Test database setup
@@ -947,6 +955,7 @@ class TestProfilePhoto:
     async def test_admin_can_upload_profile_photo(self, client, test_db, monkeypatch):
         _, AsyncSessionLocal = test_db
         stored_uploads = []
+        original_image = _image_bytes("JPEG")
 
         class MemoryStorage:
             async def upload_file(self, content, folder, filename):
@@ -980,13 +989,17 @@ class TestProfilePhoto:
         uploaded = await client.post(
             "/profile/photo",
             headers={"Authorization": f"Bearer {token}"},
-            files={"photo": ("portrait.jpg", b"test image", "image/jpeg")},
+            files={"photo": ("portrait.jpg", original_image, "image/jpeg")},
         )
 
         assert uploaded.status_code == 200
         image_url = uploaded.json()["image_url"]
         assert image_url.startswith("/media/profile/")
-        assert stored_uploads[0][:2] == (b"test image", "profile")
+        assert image_url.endswith(".webp")
+        assert stored_uploads[0][:2] == (original_image, "originals/profile")
+        assert stored_uploads[1][1] == "profile"
+        assert stored_uploads[1][2].endswith(".webp")
+        assert stored_uploads[1][0][8:12] == b"WEBP"
 
         public_photo = await client.get("/profile/photo")
         assert public_photo.json()["image_url"] == image_url
@@ -1009,7 +1022,7 @@ class TestProfilePhoto:
         response = await client.post(
             "/profile/photo",
             headers={"Authorization": f"Bearer {token}"},
-            files={"photo": ("portrait.jpg", b"test image", "image/jpeg")},
+            files={"photo": ("portrait.jpg", _image_bytes("JPEG"), "image/jpeg")},
         )
 
         assert response.status_code == 403
@@ -1173,7 +1186,8 @@ class TestFreeDownloads:
         class MemoryStorage:
             async def upload_file(self, content, folder, filename):
                 assert not hasattr(content, "filename")
-                stored_files.append((folder, content.read(), filename))
+                content_bytes = content if isinstance(content, bytes) else content.read()
+                stored_files.append((folder, content_bytes, filename))
                 if folder == "tracks":
                     return f"tracks/{filename}"
                 return f"https://cdn.example.com/{folder}/{filename}"
@@ -1199,6 +1213,7 @@ class TestFreeDownloads:
             json={"email": "upload-admin@example.com", "password": "password123"},
         )
         token = login_response.cookies.get("access_token")
+        original_cover = _image_bytes("JPEG")
 
         response = await client.post(
             "/tracks/upload",
@@ -1216,7 +1231,7 @@ class TestFreeDownloads:
             files={
                 "track_file": ("track.mp3", b"full audio", "audio/mpeg"),
                 "preview_file": ("preview.mp3", b"preview audio", "audio/mpeg"),
-                "cover_file": ("cover.jpg", b"cover image", "image/jpeg"),
+                "cover_file": ("cover.jpg", original_cover, "image/jpeg"),
             },
         )
 
@@ -1225,11 +1240,14 @@ class TestFreeDownloads:
         assert response.json()["whop_plan_id"] == "plan_buffered_track"
         assert response.json()["genres"] == ["Arabic Afro House", "English But Oriental"]
         assert response.json()["tempo"] == 126
-        assert [(folder, content) for folder, content, _ in stored_files] == [
+        assert [(folder, content) for folder, content, _ in stored_files[:3]] == [
             ("tracks", b"full audio"),
             ("previews", b"preview audio"),
-            ("covers", b"cover image"),
+            ("originals/covers", original_cover),
         ]
+        assert stored_files[3][0] == "covers"
+        assert stored_files[3][2].endswith(".webp")
+        assert stored_files[3][1][8:12] == b"WEBP"
 
 
 class TestEdgeCases:

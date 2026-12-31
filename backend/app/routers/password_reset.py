@@ -5,6 +5,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from .. import auth, schemas
 from ..database import get_session
@@ -39,7 +40,12 @@ async def request_password_reset(
     await session.commit()
 
     try:
-        send_password_reset_email(user.email, token, lang=payload.lang)
+        await run_in_threadpool(
+            send_password_reset_email,
+            user.email,
+            token,
+            lang=payload.lang,
+        )
     except Exception as exc:
         import logging
         logging.getLogger(__name__).warning(

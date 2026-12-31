@@ -4,9 +4,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import auth
 from ..database import get_session
 from ..dependencies import get_storage_service
+from ..image_processing import upload_optimized_image
 from ..interfaces import BaseStorageService
 from ..models import ProfilePhoto, User
-from ..utils import IMAGE_EXTENSIONS, build_storage_name, validate_upload_data
+from ..utils import IMAGE_EXTENSIONS, validate_upload_data
 from .dependencies import require_admin
 
 router = APIRouter(prefix="/profile", tags=["profile"])
@@ -43,8 +44,13 @@ async def upload_profile_photo(
             detail=f"Profile photo exceeds the maximum size of {MAX_PROFILE_PHOTO_BYTES} bytes",
         )
 
-    filename = build_storage_name(photo.filename or "profile-photo")
-    image_url = await storage_service.upload_file(content, "profile", filename)
+    image_url, _ = await upload_optimized_image(
+        storage_service,
+        content,
+        "profile",
+        photo.filename or "profile-photo",
+        max_dimension=640,
+    )
     profile_photo = await session.get(ProfilePhoto, 1)
     if profile_photo is None:
         profile_photo = ProfilePhoto(id=1, image_url=image_url)

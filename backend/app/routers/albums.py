@@ -5,12 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import auth, schemas
 from ..database import get_session
 from ..dependencies import get_storage_service
+from ..image_processing import upload_optimized_image
 from ..interfaces import BaseStorageService
 from ..models import Album, Track, User
 from ..utils import (
     IMAGE_EXTENSIONS,
     MAX_COVER_UPLOAD_BYTES,
-    build_storage_name,
     validate_upload_data,
     validate_upload_file,
 )
@@ -46,8 +46,12 @@ async def upload_album_cover(
         MAX_COVER_UPLOAD_BYTES,
         "Cover image",
     )
-    filename = build_storage_name(cover_file.filename or "")
-    cover_url = await storage_service.upload_file(content, "covers", filename)
+    cover_url, _ = await upload_optimized_image(
+        storage_service,
+        content,
+        "covers",
+        cover_file.filename or "",
+    )
     return {"cover_image_url": cover_url}
 
 

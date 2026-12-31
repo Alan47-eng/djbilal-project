@@ -13,6 +13,7 @@ import ResetPassword from './components/ResetPassword';
 import './index.css';
 import { downloadTrackFile } from './utils/downloads';
 import { getApiErrorMessage } from './utils/errors';
+import useDebouncedValue from './hooks/useDebouncedValue';
 import api, { resolveAssetUrl } from './api';
 import WhopCheckout from './components/WhopCheckout';
 
@@ -54,6 +55,7 @@ function AppContent() {
   const [albumsError, setAlbumsError] = useState('');
   const [selectedAlbumId, setSelectedAlbumId] = useState(savedNavigation?.selectedAlbumId || null);
   const [trackSearchQuery, setTrackSearchQuery] = useState('');
+  const debouncedTrackSearchQuery = useDebouncedValue(trackSearchQuery);
   const [selectedGenre, setSelectedGenre] = useState('');
   const [downloadError, setDownloadError] = useState(null);
   const [cart, setCart] = useState(loadSavedCart);
@@ -204,7 +206,7 @@ function AppContent() {
   const isAdmin = user?.is_admin === true;
   const loading = authLoading || tracksLoading;
   const cartTotal = cart.reduce((total, track) => total + Number(track.price || 0), 0);
-  const normalizedTrackSearch = trackSearchQuery
+  const normalizedTrackSearch = debouncedTrackSearchQuery
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase()
