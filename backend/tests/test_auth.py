@@ -256,7 +256,9 @@ async def test_admin_can_replace_track_and_preview_files(client, test_db, monkey
         def delete_file(self, object_key):
             self.deleted.append(object_key)
 
-        def generate_signed_url(self, object_key, expires_in=900):
+        def generate_signed_url(
+            self, object_key, expires_in=900, *, download_filename=None
+        ):
             return f"https://signed.example/{object_key}"
 
     storage = MemoryStorage()
@@ -962,7 +964,9 @@ class TestProfilePhoto:
                 stored_uploads.append((content, folder, filename))
                 return f"/media/{folder}/{filename}"
 
-            def generate_signed_url(self, object_key, expires_in=900):
+            def generate_signed_url(
+                self, object_key, expires_in=900, *, download_filename=None
+            ):
                 return object_key
 
             def delete_file(self, object_key):
@@ -1156,11 +1160,19 @@ class TestFreeDownloads:
     @pytest.mark.asyncio
     async def test_free_download_returns_signed_url_for_r2_object(self, client, test_db, monkeypatch):
         _, AsyncSessionLocal = test_db
+        signed_requests = []
+
+        def generate_signed_url(
+            object_key, expires_in=900, *, download_filename=None
+        ):
+            signed_requests.append((object_key, download_filename))
+            return f"https://signed.example/{object_key}"
+
         monkeypatch.setitem(
             app.dependency_overrides,
             get_storage_service,
             lambda: SimpleNamespace(
-                generate_signed_url=lambda object_key: f"https://signed.example/{object_key}"
+                generate_signed_url=generate_signed_url
             ),
         )
 
@@ -1177,6 +1189,9 @@ class TestFreeDownloads:
 
         assert response.status_code == 200
         assert response.json()["download_url"] == "https://signed.example/tracks/free-sample.mp3"
+        assert signed_requests == [
+            ("tracks/free-sample.mp3", "Webhook Track - Tester.mp3")
+        ]
 
     @pytest.mark.asyncio
     async def test_upload_buffers_request_files_before_storage(self, client, test_db, monkeypatch):

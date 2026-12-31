@@ -27,7 +27,12 @@ from ..money import price_to_minor_units
 from ..models import CartItem, Order, OrderItem, Purchase, Track, User, WhopWebhookEvent
 from ..order_delivery import deliver_order as _deliver_order
 from ..rate_limit import limiter
-from ..utils import is_r2_object_key, normalize_media_url, resolve_uploaded_file_path
+from ..utils import (
+    build_download_filename,
+    is_r2_object_key,
+    normalize_media_url,
+    resolve_uploaded_file_path,
+)
 from .dependencies import require_admin
 
 logger = logging.getLogger(__name__)
@@ -762,7 +767,14 @@ async def download_guest_order_track(
     track = await _require_guest_order_track(session, order_id, track_id, token)
     full_path = normalize_media_url(track.full_file_path)
     if is_r2_object_key(track.full_file_path):
-        download_url = storage_service.generate_signed_url(track.full_file_path)
+        download_url = storage_service.generate_signed_url(
+            track.full_file_path,
+            download_filename=build_download_filename(
+                track.title,
+                track.artist,
+                track.full_file_path,
+            ),
+        )
     elif full_path and full_path.startswith("/media/tracks/"):
         download_url = (
             f"/api/v1/whop/guest/orders/{quote(order_id, safe='')}/"
@@ -794,7 +806,14 @@ async def download_guest_order_track_file(
     track = await _require_guest_order_track(session, order_id, track_id, token)
     if is_r2_object_key(track.full_file_path):
         return RedirectResponse(
-            url=storage_service.generate_signed_url(track.full_file_path),
+            url=storage_service.generate_signed_url(
+                track.full_file_path,
+                download_filename=build_download_filename(
+                    track.title,
+                    track.artist,
+                    track.full_file_path,
+                ),
+            ),
             status_code=302,
         )
     file_path = resolve_uploaded_file_path(track.full_file_path, "tracks")

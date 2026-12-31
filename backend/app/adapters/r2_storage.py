@@ -1,7 +1,9 @@
 import io
 import os
+import re
 from pathlib import Path
 from typing import BinaryIO, Mapping, Protocol, cast
+from urllib.parse import quote
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
@@ -144,7 +146,13 @@ class R2StorageService(BaseStorageService):
     ) -> None:
         client.upload_fileobj(io.BytesIO(content), bucket_name, object_key)
 
-    def generate_signed_url(self, object_key: str, expires_in: int = 900) -> str:
+    def generate_signed_url(
+        self,
+        object_key: str,
+        expires_in: int = 900,
+        *,
+        download_filename: str | None = None,
+    ) -> str:
         config = self.get_config()
         client = self._client()
         if client is None:
@@ -160,10 +168,29 @@ class R2StorageService(BaseStorageService):
                 detail="R2 bucket is not configured",
             )
 
+        params = {"Bucket": bucket_name, "Key": object_key.lstrip("/")}
+        if download_filename:
+            safe_filename = re.sub(
+                r'[\x00-\x1f\x7f/\\"]',
+                "_",
+                download_filename,
+            ).strip(" .") or "download"
+            ascii_filename = safe_filename.encode("ascii", "ignore").decode("ascii")
+            ascii_filename = re.sub(
+                r"[^A-Za-z0-9._ -]",
+                "_",
+                ascii_filename,
+            ).strip(" .") or "download"
+            params["ResponseContentDisposition"] = (
+                f'attachment; filename="{ascii_filename}"; '
+                f"filename*=UTF-8''{quote(safe_filename, safe='')}"
+            )
+            params["ResponseContentType"] = "application/octet-stream"
+
         try:
             return client.generate_presigned_url(
                 "get_object",
-                {"Bucket": bucket_name, "Key": object_key.lstrip("/")},
+                params,
                 expires_in,
             )
         except (BotoCoreError, ClientError) as exc:

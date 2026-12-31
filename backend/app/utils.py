@@ -45,6 +45,13 @@ def read_audio_duration(content: bytes) -> int | None:
     return max(1, round(duration))
 
 
+def build_download_filename(title: str, artist: str, source_path: str) -> str:
+    suffix = Path(urlparse(source_path).path).suffix.lower()
+    if suffix not in AUDIO_EXTENSIONS:
+        suffix = ".mp3"
+    return f"{title} - {artist}{suffix}"
+
+
 def validate_upload_data(
     filename: str | None,
     size: int,

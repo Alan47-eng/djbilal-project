@@ -10,7 +10,13 @@ class BaseStorageService(ABC):
         """Persist a file and return its stored key or URL."""
 
     @abstractmethod
-    def generate_signed_url(self, object_key: str, expires_in: int = 900) -> str:
+    def generate_signed_url(
+        self,
+        object_key: str,
+        expires_in: int = 900,
+        *,
+        download_filename: str | None = None,
+    ) -> str:
         """Return a time-limited URL for a private stored object."""
 
     @abstractmethod

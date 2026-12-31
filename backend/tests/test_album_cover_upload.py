@@ -29,7 +29,9 @@ class FakeStorageService(BaseStorageService):
         self.uploaded.append((content, folder, filename))
         return f"/media/{folder}/{filename}"
 
-    def generate_signed_url(self, object_key, expires_in=900):
+    def generate_signed_url(
+        self, object_key, expires_in=900, *, download_filename=None
+    ):
         return object_key
 
     def delete_file(self, object_key):

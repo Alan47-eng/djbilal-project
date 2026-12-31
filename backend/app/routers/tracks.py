@@ -30,6 +30,7 @@ from ..utils import (
     MAX_COVER_UPLOAD_BYTES,
     MAX_PREVIEW_UPLOAD_BYTES,
     MAX_TRACK_UPLOAD_BYTES,
+    build_download_filename,
     is_r2_object_key,
     normalize_media_url,
     read_audio_duration,
@@ -413,7 +414,14 @@ async def free_download_track(
     download_target = track.free_download_url or track.full_file_path
     normalized_download_target = normalize_media_url(download_target)
     if is_r2_object_key(download_target):
-        download_url = storage_service.generate_signed_url(download_target)
+        download_url = storage_service.generate_signed_url(
+            download_target,
+            download_filename=build_download_filename(
+                track.title,
+                track.artist,
+                download_target,
+            ),
+        )
     elif normalized_download_target and normalized_download_target.startswith(
         "/media/tracks/"
     ):
@@ -449,7 +457,14 @@ async def free_download_track_file(
         )
     if is_r2_object_key(track.full_file_path):
         return RedirectResponse(
-            url=storage_service.generate_signed_url(track.full_file_path),
+            url=storage_service.generate_signed_url(
+                track.full_file_path,
+                download_filename=build_download_filename(
+                    track.title,
+                    track.artist,
+                    track.full_file_path,
+                ),
+            ),
             status_code=302,
         )
 
@@ -491,7 +506,14 @@ async def download_purchased_track(
     track = await track_service.get_track(session, track_id)
     normalized_path = normalize_media_url(track.full_file_path)
     if is_r2_object_key(track.full_file_path):
-        download_url = storage_service.generate_signed_url(track.full_file_path)
+        download_url = storage_service.generate_signed_url(
+            track.full_file_path,
+            download_filename=build_download_filename(
+                track.title,
+                track.artist,
+                track.full_file_path,
+            ),
+        )
     elif normalized_path and normalized_path.startswith("/media/tracks/"):
         download_url = f"/tracks/{track.id}/download-file"
     else:
@@ -522,7 +544,14 @@ async def download_purchased_track_file(
     track = await track_service.get_track(session, track_id)
     if is_r2_object_key(track.full_file_path):
         return RedirectResponse(
-            url=storage_service.generate_signed_url(track.full_file_path),
+            url=storage_service.generate_signed_url(
+                track.full_file_path,
+                download_filename=build_download_filename(
+                    track.title,
+                    track.artist,
+                    track.full_file_path,
+                ),
+            ),
             status_code=302,
         )
     file_path = resolve_uploaded_file_path(track.full_file_path, "tracks")

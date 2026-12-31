@@ -118,3 +118,47 @@ async def test_local_upload_fallback_offloads_file_copy(monkeypatch, tmp_path):
 
     assert result == "/media/tracks/track.mp3"
     assert (tmp_path / "tracks" / "track.mp3").read_bytes() == b"local audio"
+
+
+def test_signed_download_url_forces_attachment_and_uses_utf8_filename(monkeypatch):
+    signed_requests = []
+
+    class FakeS3Client:
+        def generate_presigned_url(self, client_method, params, expires_in):
+            signed_requests.append((client_method, params, expires_in))
+            return "https://signed.example/audio"
+
+    monkeypatch.setattr(
+        R2StorageService,
+        "get_config",
+        staticmethod(
+            lambda: {
+                "account_id": "account",
+                "access_key_id": "access",
+                "secret_access_key": "secret",
+                "bucket_name": "bucket",
+                "public_url": None,
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        R2StorageService, "_client", staticmethod(lambda: FakeS3Client())
+    )
+
+    result = R2StorageService().generate_signed_url(
+        "tracks/audio.mp3",
+        download_filename="أغنية - Artist.mp3",
+    )
+
+    assert result == "https://signed.example/audio"
+    client_method, params, expires_in = signed_requests[0]
+    assert client_method == "get_object"
+    assert params["Bucket"] == "bucket"
+    assert params["Key"] == "tracks/audio.mp3"
+    assert params["ResponseContentType"] == "application/octet-stream"
+    disposition = params["ResponseContentDisposition"]
+    assert disposition.startswith('attachment; filename="')
+    assert "filename*=UTF-8''" in disposition
+    assert "%D8%A3%D8%BA%D9%86%D9%8A%D8%A9" in disposition
+    assert "\r" not in disposition and "\n" not in disposition
+    assert expires_in == 900
